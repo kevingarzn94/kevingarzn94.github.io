@@ -2,7 +2,7 @@ import { fusionar, semillaSupuesta, ponerEn, canon } from './fusion.js';
 import { filasADoc, diferencias, rutasMedia } from './filas.js';
 import { crearNube } from './nube.js';
 // Núcleo del espacio privado de proyecto. Cascarón genérico: los datos de cada pareja NO están en el
-// repositorio. Llegan con la clave del link (#k=…, desde Supabase) o, solo en local, con #local
+// repositorio. Llegan de Supabase con la sesión que abre la palabra clave o, solo en local, con #local
 // desde datos-local.json (lo sirve scripts/dev.mjs desde private/interno/<ruta>/).
 // Regla: todo dato se pinta con nodos y textContent, nunca con innerHTML (los cuatro editan).
 
@@ -41,26 +41,36 @@ export const fdots = iso => { if (!iso) return ''; const [y, m, d] = iso.slice(0
 export const cuandoCorto = iso => iso ? new Date(iso).toLocaleString('es-CO', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
 export const ahora = () => new Date().toISOString();
 
-// ── Contexto: ruta del proyecto, clave y modo ────────────────────────────
-// Lo que va después de # nunca viaja al servidor: la clave no queda en registros de GitHub Pages.
+// ── Contexto: ruta del proyecto, sesión y modo ───────────────────────────
+// Se entra con el link limpio y la palabra clave del proyecto: la base devuelve un token de sesión (90 días) que
+// queda en este navegador y viaja en la cabecera x-clave. La palabra nunca se guarda en el navegador.
 export const ruta = location.pathname.split('/').filter(Boolean)[0] || '';
 export const slug = document.body.dataset.seccion;
 const params = new URLSearchParams(location.hash.slice(1));
 // #local solo en este computador o en la red de la casa (`npm start -- --red`); nunca en kevingarzon.com.
 const esLocal = ['127.0.0.1', 'localhost'].includes(location.hostname) || /^(192\.168|10)\.\d+\.\d+\.\d+$|^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(location.hostname);
-export const modo = params.has('local') && esLocal ? 'local' : 'clave';
-let clave = params.get('k');
-if (clave) store.set(`interno.clave.${ruta}`, clave); else clave = store.get(`interno.clave.${ruta}`);
-const fragmento = modo === 'local' ? '#local' : clave ? `#k=${encodeURIComponent(clave)}` : '';
+export const modo = params.has('local') && esLocal ? 'local' : 'nube';
+const sesionKey = `interno.sesion.${ruta}`;
+function leerSesion() {
+  try {
+    const s = JSON.parse(store.get(sesionKey) || 'null');
+    return s?.token && (!s.vence || new Date(s.vence) > new Date()) ? s : null;
+  } catch { return null; }
+}
+let sesion = modo === 'nube' ? leerSesion() : null;
+// Los links antiguos con clave (#k=…) ya no abren: se limpian de la barra y de este navegador.
+if (params.has('k')) history.replaceState(null, '', location.pathname + location.search);
+store.remove(`interno.clave.${ruta}`);
+const fragmento = modo === 'local' ? '#local' : '';
 if (fragmento) for (const link of $$('a[href]')) {
   const href = link.getAttribute('href');
   if (/^[\w-]+\.html$/.test(href)) link.setAttribute('href', href + fragmento);
 }
 addEventListener('hashchange', () => {
   const nuevo = new URLSearchParams(location.hash.slice(1));
-  if (nuevo.has('k') || nuevo.has('local')) location.reload();
+  if (nuevo.has('local')) location.reload();
 });
-// Anclas internas («Saltar al contenido», «Desliza para empezar») sin tocar el # de la clave.
+// Anclas internas («Saltar al contenido», «Desliza para empezar») sin tocar el # de la vista local.
 document.addEventListener('click', event => {
   const link = event.target.closest('a[href^="#"]');
   if (!link) return;
@@ -74,8 +84,8 @@ document.addEventListener('click', event => {
 
 // ── Capa de datos ────────────────────────────────────────────────────────
 // Modo local: el archivo de private/ es la base y los cambios se guardan en este navegador.
-// Modo Supabase (Fase 2): la misma forma de datos, leída y escrita con la clave del link.
-const enNube = modo === 'clave';
+// Modo Supabase: la misma forma de datos, leída y escrita con la sesión abierta con la palabra clave.
+const enNube = modo === 'nube';
 const docKey = enNube ? `interno.nube.doc.${ruta}` : `interno.doc.${ruta}`;
 const semillaKey = `interno.semilla.${ruta}`;
 const respaldoKey = enNube ? `interno.nube.respaldo.${ruta}` : `interno.respaldo.${ruta}`;
@@ -124,8 +134,8 @@ async function cargar() {
       : 'Archivo actualizado; sus cambios se conservaron'), 700);
     return fusion;
   }
-  if (!clave) throw new Error('sin-clave');
   if (!nubeConfig.url || !nubeConfig.llave) throw new Error('sin-conexion');
+  if (!sesion) throw new Error('sin-sesion');
   return cargarNube();
 }
 
@@ -155,11 +165,11 @@ const separar = filas => {
   return { filas: { ...filas, contenido: filas.contenido.filter(f => f.seccion !== 'sistema') }, original: sistema.find(f => f.clave === 'original')?.valor || null };
 };
 async function cargarNube() {
-  nube = crearNube({ ...nubeConfig, clave });
+  nube = crearNube({ ...nubeConfig, clave: sesion.token });
   const copia = leerJSON(store.get(docKey));
   const anterior = leerJSON(store.get(remotoKey));
   try {
-    if (!await nube.proyecto()) throw new Error('clave-invalida');
+    if (!await nube.proyecto()) throw new Error('sesion-invalida');
     const { filas, original: semilla } = separar(await nube.leer());
     base = semilla;
     remoto = filasADoc(filas);
@@ -178,7 +188,7 @@ async function cargarNube() {
     await firmarMedios(actual);
     return actual;
   } catch (error) {
-    if (error.message === 'clave-invalida') { store.remove(`interno.clave.${ruta}`); throw error; }
+    if (error.message === 'sesion-invalida') { store.remove(sesionKey); throw error; }
     if (error.status) { console.error('Base de datos:', error.status, error.detalle); throw new Error('error-datos'); }
     // Sin conexión: se trabaja con la copia de este navegador.
     if (!copia) throw new Error('sin-red');
@@ -208,7 +218,9 @@ export function sincronizar() {
   cola = cola.then(async () => {
     try {
       const { filas, original: semilla } = separar(await nube.leer());
-      if (semilla) base = semilla;
+      // Sin la fila del original, la base no reconoce la sesión (las tablas llegan vacías): no se toca nada.
+      if (!semilla) { if (!await nube.proyecto()) { sesionCaida(); return; } }
+      else base = semilla;
       const nuevo = filasADoc(filas);
       const { doc: fusion, conflictos } = fusionar(remoto || nuevo, sinLocal(doc), nuevo);
       if (doc.conflictos) fusion.conflictos = doc.conflictos;
@@ -236,6 +248,27 @@ export function sincronizar() {
     }
   });
   return cola;
+}
+// La sesión dejó de valer a mitad de uso: los cambios se quedan en este navegador y se pide la palabra.
+// Al volver a entrar, la carga fusiona esta copia con la base (nada se pierde).
+function sesionCaida() {
+  store.remove(sesionKey);
+  nube = null;
+  estadoGuardado('sesión cerrada · cambios guardados en este navegador');
+  mostrarAcceso('sesion-invalida');
+  $('[data-acceso]')?.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' });
+}
+// Salir: se sube lo pendiente, se cierra la sesión en la base y se olvidan la sesión y los datos de este navegador.
+async function salir() {
+  if (nube) {
+    await sincronizar();
+    if (!enLinea) { toast('Sin conexión: hay cambios sin subir. Conéctense antes de salir'); return; }
+    const token = sesion?.token;
+    if (token) await fetch(`${nubeConfig.url}/rest/v1/rpc/salir`, { method: 'POST', headers: { apikey: nubeConfig.llave, 'x-clave': token, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
+  }
+  for (const k of [sesionKey, docKey, remotoKey, respaldoKey, `interno.nube.imagenes.${ruta}`]) store.remove(k);
+  try { indexedDB.deleteDatabase(`interno-imagenes-${ruta}`); } catch { /* nada que borrar */ }
+  location.replace(location.pathname);
 }
 function vigilarNube() {
   if (!nube) return;
@@ -316,7 +349,7 @@ function selectorQuien() {
     const actual = quien();
     etiqueta.textContent = actual ? actual.nombre : '¿Quién eres?';
     caja.classList.toggle('elegido', Boolean(actual));
-    for (const boton of $$('button', opciones)) boton.setAttribute('aria-pressed', String(boton.dataset.nombre === actual?.nombre));
+    for (const boton of $$('button[data-nombre]', opciones)) boton.setAttribute('aria-pressed', String(boton.dataset.nombre === actual?.nombre));
   };
   alElegir = pintar;
   opciones.replaceChildren(...doc.personas.map(persona => el('button', { type: 'button', 'data-nombre': persona.nombre, onclick: () => {
@@ -324,6 +357,8 @@ function selectorQuien() {
     $('summary', caja).focus({ preventScroll: true });
     elegirPersona(persona);
   } }, el('span', { text: persona.nombre }), el('small', { text: persona.rol === 'equipo' ? 'Paula & Kevin' : 'La pareja' }))));
+  if (enNube) opciones.append(el('button', { type: 'button', class: 'quien-salir', 'data-salir': '', onclick: () => { caja.open = false; salir(); } },
+    el('span', { text: 'Salir' }), el('small', { text: 'Olvidar en este navegador' })));
   pintar();
   caja.addEventListener('keydown', event => { if (event.key === 'Escape' && caja.open) { caja.open = false; $('summary', caja).focus(); } });
   document.addEventListener('click', event => { if (caja.open && !caja.contains(event.target)) caja.open = false; });
@@ -418,9 +453,9 @@ export function toast(texto) {
   t._t = setTimeout(() => t.classList.remove('show'), 2400);
 }
 const mensajes = {
-  'sin-clave': ['Este espacio es privado.', 'Ábrelo con el link que te compartimos. Si lo perdiste, pídeselo a Paula o a Kevin.'],
-  'sin-conexion': ['Link recibido.', 'Este espacio todavía no está conectado a su base de datos. Avísale a Kevin.'],
-  'clave-invalida': ['Este link no abre el proyecto.', 'Puede que esté incompleto o que la clave haya cambiado. Pídele el link de nuevo a Paula o a Kevin.'],
+  'sin-sesion': [['Este espacio es', 'privado.'], 'Escriban la palabra clave del proyecto. Se recuerda en este navegador; para olvidarla, «Salir» en el menú de ¿Quién eres?'],
+  'sesion-invalida': [['Vuelvan a', 'entrar.'], 'La sesión se cerró: la palabra clave cambió o pasaron 90 días. Lo que hayan escrito quedó guardado en este navegador y se sube al entrar.'],
+  'sin-conexion': ['Espacio sin conectar.', 'Este espacio todavía no está conectado a su base de datos. Avísale a Kevin.'],
   'sin-red': ['Sin conexión.', 'No pudimos traer los datos del proyecto. Revisa tu conexión y recarga la página.'],
   'sin-local': ['No hay datos locales.', 'Para la vista previa local falta private/interno/<ruta>/datos-local.json, o el servidor no es npm start.']
 };
@@ -428,9 +463,58 @@ function mostrarAcceso(codigo) {
   const panel = $('[data-acceso]');
   if (!panel) return;
   const [titulo, texto] = mensajes[codigo] || ['No se pudo abrir el proyecto.', 'Recarga la página. Si sigue igual, avísale a Kevin.'];
-  $('[data-acceso-titulo]', panel).textContent = titulo;
+  const h = $('[data-acceso-titulo]', panel);
+  if (Array.isArray(titulo)) h.replaceChildren(`${titulo[0]} `, el('em', { text: titulo[1] })); else h.textContent = titulo;
   $('[data-acceso-texto]', panel).textContent = texto;
+  const entrada = codigo === 'sin-sesion' || codigo === 'sesion-invalida';
+  panel.classList.toggle('entrada', entrada);
+  if (entrada) document.body.dataset.acceso = 'entrar';
   panel.hidden = false;
+  if (entrada) formularioEntrar(panel);
+}
+// Entrar con la palabra clave: la base la valida (hash lento con sal, límite de intentos) y devuelve la sesión.
+function formularioEntrar(panel) {
+  const form = $('[data-entrar]', panel);
+  if (!form || form.dataset.listo) { if (form) form.hidden = false; return; }
+  form.dataset.listo = '1';
+  form.hidden = false;
+  const campo = $('input[name="palabra"]', form);
+  const boton = $('button[type="submit"]', form);
+  const aviso = $('[data-entrar-msg]', form);
+  const ver = $('[data-ver]', form);
+  ver?.addEventListener('click', () => {
+    const oculto = campo.type === 'password';
+    campo.type = oculto ? 'text' : 'password';
+    ver.setAttribute('aria-pressed', String(oculto));
+    ver.textContent = oculto ? 'Ocultar' : 'Ver';
+    campo.focus();
+  });
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const palabra = campo.value;
+    if (!palabra.trim()) { aviso.textContent = 'Escriban la palabra clave.'; campo.focus(); return; }
+    boton.disabled = true;
+    aviso.textContent = 'Revisando…';
+    try {
+      const r = await fetch(`${nubeConfig.url}/rest/v1/rpc/entrar`, { method: 'POST', cache: 'no-store',
+        headers: { apikey: nubeConfig.llave, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_ruta: ruta, p_palabra: palabra }) });
+      if (!r.ok) throw new Error(`http-${r.status}`);
+      const respuesta = await r.json();
+      if (respuesta?.estado === 'ok' && respuesta.token) {
+        store.set(sesionKey, JSON.stringify({ token: respuesta.token, vence: respuesta.vence }));
+        campo.value = '';
+        aviso.textContent = 'Listo, entrando…';
+        location.reload();
+        return;
+      }
+      aviso.textContent = respuesta?.estado === 'espera' ? 'Demasiados intentos, esperen unos minutos.' : 'Esa no es la palabra clave. Revisen e intenten de nuevo.';
+      campo.select();
+    } catch {
+      aviso.textContent = 'No hay conexión con la base. Revisen el internet e intenten de nuevo.';
+    }
+    boton.disabled = false;
+  });
+  setTimeout(() => campo.focus({ preventScroll: true }), 300);
 }
 
 // ── Copias: descargar, abrir y volver al original ────────────────────────
@@ -582,6 +666,7 @@ export async function iniciar(pintarPagina) {
   if (uno && dos) document.title = document.title.replace('Espacio de proyecto', `${uno} & ${dos}`);
   if (p.contexto) $('[data-campo="contexto"]').textContent = p.contexto;
   for (const fecha of $$('[data-campo="fecha-corta"]')) fecha.textContent = p.boda?.fecha ? fdots(p.boda.fecha) : '';
+  delete document.body.dataset.acceso;
   estadoGuardado(modo === 'local' ? (store.get(docKey) ? 'cambios guardados en este navegador' : 'solo en este navegador') : enLinea ? 'sincronizado' : 'sin conexión · guardado en este navegador');
   if (modo === 'local') document.body.dataset.modo = 'local';
   for (const bloque of $$('[data-requiere-datos]')) bloque.hidden = false;

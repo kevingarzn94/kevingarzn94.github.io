@@ -1,24 +1,18 @@
 // Respaldo de los espacios de proyecto: datos e imágenes a private/respaldos/<ruta>-<fecha>/ (nunca al repo).
 //   npm run respaldo [-- --ruta <Ruta>]
-// Usa la llave secreta de .env si está; si no, la clave del proyecto (private/interno/<ruta>/nube.json).
+// Usa la llave secreta de .env (SUPABASE_SECRET_KEY).
 import { writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { root, configuracion, leerEnv, claveProyecto, pedir, fechaArchivo, BUCKET } from './interno-nube.mjs';
+import { root, configuracion, secreta, idProyecto, pedir, fechaArchivo, BUCKET } from './interno-nube.mjs';
 import { filasADoc, TABLAS } from '../apps/portfolio/src/interno/filas.js';
 
 const args = process.argv.slice(2);
-const { url, llave, proyectos } = await configuracion();
+const { url, proyectos } = await configuracion();
 const pedidas = args.includes('--ruta') ? [args[args.indexOf('--ruta') + 1]] : proyectos.map(p => p.ruta);
-const env = await leerEnv();
 
 for (const ruta of pedidas) {
-  const clave = await claveProyecto(ruta);
-  // Con la clave se ve exactamente lo que ven los cuatro; la secreta solo hace falta si la clave cambió.
-  const C = /^sb_secret_/.test(env.SUPABASE_SECRET_KEY || '') ? { apikey: env.SUPABASE_SECRET_KEY } : { apikey: llave, 'x-clave': clave };
-  const P = { apikey: llave, 'x-clave': clave };
-  const id = await pedir(url, '/rest/v1/rpc/proyecto_actual', { metodo: 'POST', cabeceras: P, cuerpo: {} });
-  const pid = id.json;
-  if (!pid) throw new Error(`La clave de ${ruta} no abre el proyecto en la base`);
+  const C = { apikey: await secreta() };
+  const pid = await idProyecto(url, C, ruta);
   const filas = {};
   for (const t of TABLAS) {
     const r = await pedir(url, `/rest/v1/${t}?proyecto_id=eq.${pid}&select=*`, { cabeceras: C });

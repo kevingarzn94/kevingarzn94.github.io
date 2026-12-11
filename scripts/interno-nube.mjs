@@ -1,9 +1,8 @@
 // Utilidades compartidas por los scripts de los espacios de proyecto (carga, respaldo, seguridad).
 // La llave secreta se lee solo de .env (SUPABASE_SECRET_KEY) y nunca se imprime ni se escribe en otro lado.
-// La clave de cada proyecto vive solo en private/interno/<ruta>/nube.json (fuera de Git).
+// La palabra clave de cada proyecto vive solo en private/interno/<ruta>/nube.json (fuera de Git).
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { createHash, randomBytes } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -30,17 +29,29 @@ export async function secreta() {
   return llave;
 }
 export const carpetaProyecto = ruta => path.join(root, 'private/interno', ruta);
-export const hashClave = clave => createHash('sha256').update(clave, 'utf8').digest('hex');
-// Clave del proyecto: 32 bytes aleatorios (43 caracteres). Se crea una sola vez y queda en private/.
-export async function claveProyecto(ruta, { crear = false } = {}) {
-  const archivo = path.join(carpetaProyecto(ruta), 'nube.json');
-  const guardado = JSON.parse(await readFile(archivo, 'utf8').catch(() => 'null'));
-  if (guardado?.clave) return guardado.clave;
-  if (!crear) throw new Error(`No hay clave para ${ruta} (private/interno/${ruta}/nube.json). Corre primero la carga.`);
-  const clave = randomBytes(32).toString('base64url');
+// Palabra clave del proyecto: vive solo en private/interno/<ruta>/nube.json (fuera de Git). Nunca se imprime.
+// Misma normalización que la base (privado.normalizar): minúsculas, sin tildes, sin espacios, guiones ni puntos.
+export const normalizar = p => String(p || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s.-]/g, '');
+export const MINIMO_PALABRA = 8;
+export const archivoNube = ruta => path.join(carpetaProyecto(ruta), 'nube.json');
+export async function leerNube(ruta) {
+  return JSON.parse(await readFile(archivoNube(ruta), 'utf8').catch(() => 'null')) || {};
+}
+export async function escribirNube(ruta, datos) {
   await mkdir(carpetaProyecto(ruta), { recursive: true });
-  await writeFile(archivo, JSON.stringify({ clave, link: `https://kevingarzon.com/${ruta}/#k=${clave}`, creada: new Date().toISOString(), nota: 'Clave del espacio privado. No compartir fuera de los cuatro; nunca al repo.' }, null, 2) + '\n', { mode: 0o600 });
-  return clave;
+  await writeFile(archivoNube(ruta), JSON.stringify(datos, null, 2) + '\n', { mode: 0o600 });
+}
+// Abre una sesión como lo hace el navegador. Devuelve { estado: 'ok'|'no'|'espera', token?, vence? }.
+export async function entrar(url, llave, ruta, palabra) {
+  const r = await pedir(url, '/rest/v1/rpc/entrar', { metodo: 'POST', cabeceras: { apikey: llave }, cuerpo: { p_ruta: ruta, p_palabra: palabra } });
+  if (!r.ok) throw new Error(`entrar: ${r.status} ${r.texto.slice(0, 160)}`);
+  return r.json;
+}
+// Id del proyecto con la llave secreta.
+export async function idProyecto(url, S, ruta) {
+  const r = await pedir(url, `/rest/v1/proyectos?ruta=eq.${encodeURIComponent(ruta)}&select=id`, { cabeceras: S });
+  if (!r.ok || !r.json?.[0]) throw new Error(`No existe el proyecto ${ruta} en la base (${r.status})`);
+  return r.json[0].id;
 }
 // Petición a Supabase. cabeceras: { apikey, x-clave? }. Devuelve { status, ok, json, texto }.
 export async function pedir(url, ruta, { metodo = 'GET', cabeceras = {}, cuerpo, tipo } = {}) {

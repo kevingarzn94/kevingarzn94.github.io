@@ -124,10 +124,19 @@ ${nube.url ? `<meta name="interno-nube" content="${escape(nube.url)}">
  ${espera.length ? `<button class="mas" type="button" data-mas aria-expanded="false" aria-label="Ver las ${espera.length} secciones que vienen" title="Lo que viene">+${espera.length}</button>` : ''}
  <span class="pct" data-pct aria-hidden="true">—</span><span class="bar" data-bar aria-hidden="true"></span>
 </nav>`;
-  const acceso = `<section class="access" data-acceso hidden role="status" aria-live="polite">
-  <p class="label">Acceso</p>
-  <p class="access-title" data-acceso-titulo></p>
-  <p class="access-text" data-acceso-texto></p>
+  const acceso = `<section class="access" data-acceso hidden aria-labelledby="acceso-t">
+  <p class="label">Acceso <span class="ast-mini">${asterisk}</span></p>
+  <h2 class="access-title" id="acceso-t" data-acceso-titulo></h2>
+  <p class="access-text" data-acceso-texto role="status" aria-live="polite"></p>
+  <form class="entrar" data-entrar hidden novalidate>
+   <label class="entrar-campo" for="palabra-clave">Palabra clave</label>
+   <div class="entrar-fila">
+    <input id="palabra-clave" name="palabra" type="password" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="go" required>
+    <button class="entrar-ver" type="button" data-ver aria-pressed="false" aria-controls="palabra-clave">Ver</button>
+   </div>
+   <button class="btn solid entrar-btn" type="submit">Entrar <span aria-hidden="true">→</span></button>
+   <p class="entrar-msg" data-entrar-msg role="alert"></p>
+  </form>
  </section>
  <noscript><section class="access"><p class="access-title">Este espacio necesita JavaScript.</p><p class="access-text">Actívalo para ver los datos del proyecto.</p></section></noscript>`;
   // Cierre: el de cada sección si lo trae (`cierre: [texto, énfasis]`), si no uno neutro del espacio.
@@ -148,7 +157,7 @@ ${nube.url ? `<meta name="interno-nube" content="${escape(nube.url)}">
    <button class="btn ghost" type="button" data-restablecer>Volver al archivo original</button>
   </div>
  </div>
- <div class="close-bottom"><span>Espacio privado de proyecto · no aparece en buscadores; quien tenga el link puede verlo.</span><a href="/">kevingarzon.com ${arrowRight}</a></div>
+ <div class="close-bottom"><span>Espacio privado de proyecto · no aparece en buscadores y solo se abre con la palabra clave.</span><a href="/">kevingarzon.com ${arrowRight}</a></div>
 </footer>
 <div class="toast" data-toast role="status" aria-live="polite"></div>`;
   };

@@ -1,12 +1,13 @@
 // Carga inicial de un espacio de proyecto en Supabase (una vez, desde este computador).
 //   node scripts/interno-carga.mjs [--ruta <Ruta>] [--reemplazar] [--con-copia archivo.json] [--sin-medios]
-// Lee la llave secreta de .env, crea la clave del proyecto (solo en private/), sube la semilla de
+// Lee la llave secreta de .env, crea el proyecto en la base (la palabra clave se fija aparte con
+// npm run interno:rotar-clave), sube la semilla de
 // private/interno/<ruta>/datos-local.json (y su copia original, para «Volver a la original») y las imágenes de
 // private/interno/<ruta>/media/ al bucket privado. Si el proyecto ya tiene datos, se detiene salvo --reemplazar.
 // --con-copia: sube en vez de la semilla una copia .json descargada del espacio (con ediciones locales).
 import { readFile, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { configuracion, secreta, claveProyecto, hashClave, carpetaProyecto, pedir, tipoDe, BUCKET } from './interno-nube.mjs';
+import { configuracion, secreta, carpetaProyecto, pedir, tipoDe, BUCKET } from './interno-nube.mjs';
 import { docAFilas, TABLAS } from '../apps/portfolio/src/interno/filas.js';
 
 const args = process.argv.slice(2);
@@ -23,9 +24,8 @@ const copia = opcion('--con-copia');
 const doc = copia ? JSON.parse(await readFile(path.resolve(copia), 'utf8')) : structuredClone(semilla);
 delete doc.conflictos; delete doc.actualizado;
 
-// 1. Proyecto y clave (solo el hash va a la base).
-const clave = await claveProyecto(ruta, { crear: true });
-let r = await pedir(url, '/rest/v1/proyectos?on_conflict=ruta', { metodo: 'POST', cabeceras: { ...S, Prefer: 'resolution=merge-duplicates,return=representation' }, cuerpo: [{ ruta, clave_hash: hashClave(clave) }] });
+// 1. Proyecto (si ya existe, se conserva tal cual, con su palabra clave).
+let r = await pedir(url, '/rest/v1/proyectos?on_conflict=ruta', { metodo: 'POST', cabeceras: { ...S, Prefer: 'resolution=merge-duplicates,return=representation' }, cuerpo: [{ ruta }] });
 if (!r.ok) falla('Proyecto', r);
 const pid = r.json[0].id;
 
@@ -74,4 +74,4 @@ if (!opcion('--sin-medios')) {
 }
 console.log(`Listo: ${ruta} cargado${copia ? ' (desde la copia)' : ' (semilla limpia)'}.`);
 console.log('Filas:', cuenta, '· imágenes:', imagenes);
-console.log(`Link (también en private/interno/${ruta}/nube.json): https://kevingarzon.com/${ruta}/#k=${clave}`);
+console.log(`Entrada: https://kevingarzon.com/${ruta}/ con la palabra clave (si aún no hay una: npm run interno:rotar-clave).`);

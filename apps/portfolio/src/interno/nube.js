@@ -1,5 +1,6 @@
 // Cliente mínimo de Supabase para los espacios de proyecto (sin librerías): REST + Storage con la llave
-// publicable y la clave del link en la cabecera «x-clave». Sin una clave válida, la base no devuelve nada.
+// publicable y el token de sesión (lo da entrar() con la palabra clave) en la cabecera «x-clave». Sin una sesión
+// vigente, la base no devuelve nada.
 import { TABLAS, llavesDe } from './filas.js';
 
 export const BUCKET = 'proyectos';
@@ -15,7 +16,7 @@ export function crearNube({ url, llave, clave }) {
   }
   return {
     get pid() { return pid; },
-    // Proyecto al que da acceso la clave (null si no coincide).
+    // Proyecto al que da acceso la sesión (null si no hay o venció).
     async proyecto() {
       const r = await pedir('/rest/v1/rpc/proyecto_actual', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
       pid = await r.json();

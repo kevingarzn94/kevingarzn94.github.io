@@ -1,40 +1,78 @@
-// Cambia la clave del link de un espacio privado sin tocar sus datos: el link anterior deja de abrir.
-//   npm run interno:rotar-clave [-- --ruta <Ruta>] [--guardar-anterior archivo]
-// Necesita la llave secreta en .env. Nunca imprime claves: solo sus últimos 4 caracteres.
-import { readFile, writeFile, rename } from 'node:fs/promises';
-import { randomBytes } from 'node:crypto';
+// Fija o cambia la palabra clave de un espacio privado. Cierra todas las sesiones abiertas: todos vuelven a entrar
+// con la palabra nueva. Los datos no se tocan.
+//   npm run interno:rotar-clave [-- --ruta <Ruta>]
+// Pide la palabra dos veces, sin mostrarla en pantalla. Se valida normalizada (minúsculas, sin tildes, sin espacios,
+// guiones ni puntos) y debe tener al menos 8 letras. En la base queda solo un hash lento con sal; la palabra se
+// guarda únicamente en private/interno/<ruta>/nube.json (fuera de Git). Nunca se imprime.
+// Necesita la llave secreta en .env. Sin terminal (entrada por tubería) lee las dos primeras líneas.
+import { configuracion, secreta, normalizar, MINIMO_PALABRA, leerNube, escribirNube, entrar, pedir } from './interno-nube.mjs';
 import path from 'node:path';
-import { configuracion, secreta, carpetaProyecto, hashClave, pedir } from './interno-nube.mjs';
-import { TABLAS } from '../apps/portfolio/src/interno/filas.js';
 
 const args = process.argv.slice(2);
-const valor = n => (args.includes(n) ? args[args.indexOf(n) + 1] : null);
 const { url, llave, proyectos } = await configuracion();
-const ruta = valor('--ruta') || proyectos[0].ruta;
+const ruta = args.includes('--ruta') ? args[args.indexOf('--ruta') + 1] : proyectos[0].ruta;
+if (!proyectos.some(p => p.ruta === ruta)) throw new Error(`La ruta ${ruta} no está en interno.json`);
 const S = { apikey: await secreta() };
-const fin = c => `…${c.slice(-4)}`;
 
-const archivo = path.join(carpetaProyecto(ruta), 'nube.json');
-const actual = JSON.parse(await readFile(archivo, 'utf8'));
-const vieja = actual.clave;
-const nueva = randomBytes(32).toString('base64url');
-const datos = { ...actual, clave: nueva, link: `https://kevingarzon.com/${ruta}/#k=${nueva}`, creada: new Date().toISOString(), rotada: `reemplaza a la clave ${fin(vieja)}` };
+let lineas = null;
+async function preguntar(texto) {
+  if (!process.stdin.isTTY) {
+    if (!lineas) { let todo = ''; for await (const parte of process.stdin) todo += parte; lineas = todo.split(/\r?\n/); }
+    return lineas.shift() ?? '';
+  }
+  return new Promise(resolve => {
+    const stdin = process.stdin;
+    process.stdout.write(texto);
+    stdin.setRawMode(true);
+    stdin.setEncoding('utf8');
+    stdin.resume();
+    let valor = '';
+    const alTeclear = trozo => {
+      for (const c of trozo) {
+        if (c === '\r' || c === '\n') {
+          stdin.off('data', alTeclear); stdin.setRawMode(false); stdin.pause();
+          process.stdout.write('\n');
+          resolve(valor);
+          return;
+        }
+        if (c === '\u0003') { stdin.setRawMode(false); process.stdout.write('\nCancelado: no se cambió nada.\n'); process.exit(130); }
+        if (c === '\u007f' || c === '\b') valor = [...valor].slice(0, -1).join('');
+        else if (c >= ' ') valor += c;
+      }
+    };
+    stdin.on('data', alTeclear);
+  });
+}
 
-// 1. La nueva queda escrita antes de cambiar la base (si algo falla, no se pierde el acceso).
-await writeFile(`${archivo}.nueva`, JSON.stringify(datos, null, 2) + '\n', { mode: 0o600 });
-// 2. Nuevo hash en la base.
-const r = await pedir(url, `/rest/v1/proyectos?ruta=eq.${encodeURIComponent(ruta)}`, { metodo: 'PATCH', cabeceras: { ...S, Prefer: 'return=representation' }, cuerpo: { clave_hash: hashClave(nueva) } });
-if (!r.ok || r.json?.length !== 1) throw new Error(`No se actualizó el hash (${r.status} ${r.texto.slice(0, 160)}). La clave vigente sigue siendo ${fin(vieja)}; la nueva sin usar quedó en nube.json.nueva.`);
-await rename(`${archivo}.nueva`, archivo);
-if (valor('--guardar-anterior')) await writeFile(valor('--guardar-anterior'), vieja, { mode: 0o600 });
+console.log(`Palabra clave para ${ruta}. No se verá mientras la escribes.`);
+const palabra = await preguntar('Palabra clave: ');
+const otra = await preguntar('Repítela: ');
+if (normalizar(palabra) !== normalizar(otra)) { console.error('Las dos no coinciden. No se cambió nada.'); process.exit(1); }
+const letras = normalizar(palabra).length;
+if (letras < MINIMO_PALABRA) {
+  console.error(`Muy corta: tiene ${letras} letras sin contar espacios, guiones ni puntos, y el mínimo es ${MINIMO_PALABRA}. No se cambió nada.`);
+  process.exit(1);
+}
 
-// 3. Prueba explícita: la nueva abre, la vieja no.
-const abre = async c => (await pedir(url, '/rest/v1/rpc/proyecto_actual', { metodo: 'POST', cabeceras: { apikey: llave, 'x-clave': c }, cuerpo: {} })).json;
-const conNueva = await abre(nueva);
-const conVieja = await abre(vieja);
-let filasVieja = 0;
-for (const t of TABLAS) filasVieja += (await pedir(url, `/rest/v1/${t}?select=proyecto_id`, { cabeceras: { apikey: llave, 'x-clave': vieja } })).json?.length ?? 0;
-console.log(`Clave nueva ${fin(nueva)} guardada en ${path.relative(process.cwd(), archivo)}.`);
-console.log(`${conNueva ? 'OK   ' : 'FALLA'} la clave nueva abre el proyecto`);
-console.log(`${conVieja === null && filasVieja === 0 ? 'OK   ' : 'FALLA'} la clave anterior ${fin(vieja)} ya no abre nada (${filasVieja} filas visibles)`);
-process.exit(conNueva && conVieja === null && filasVieja === 0 ? 0 : 1);
+// 1. Hash en la base y cierre de todas las sesiones.
+const r = await pedir(url, '/rest/v1/rpc/admin_palabra', { metodo: 'POST', cabeceras: S, cuerpo: { p_ruta: ruta, p_palabra: palabra } });
+if (!r.ok) { console.error(`La base no aceptó el cambio (${r.status}): ${(r.json?.message || r.texto).slice(0, 200)}. No se cambió nada.`); process.exit(1); }
+
+// 2. La palabra, solo en private/.
+const anterior = await leerNube(ruta);
+delete anterior.clave;
+await escribirNube(ruta, {
+  ...anterior,
+  palabra,
+  link: `https://kevingarzon.com/${ruta}/`,
+  cambiada: new Date().toISOString(),
+  nota: 'Palabra clave del espacio privado (se entra con el link limpio y esta palabra). Compartirla solo con los cuatro y por un canal distinto al del link. Nunca al repo.'
+});
+
+// 3. Comprobación: la palabra entra (y esa sesión de prueba se cierra enseguida).
+const prueba = await entrar(url, llave, ruta, palabra);
+let ok = prueba.estado === 'ok';
+if (ok) await pedir(url, '/rest/v1/rpc/salir', { metodo: 'POST', cabeceras: { apikey: llave, 'x-clave': prueba.token }, cuerpo: {} });
+console.log(`${ok ? 'OK   ' : 'FALLA'} palabra configurada (${letras} letras normalizada); sesiones cerradas: ${r.json.sesiones_cerradas}.`);
+console.log(`Guardada solo en ${path.relative(process.cwd(), path.join('private/interno', ruta, 'nube.json'))}. Entrada: https://kevingarzon.com/${ruta}/`);
+process.exit(ok ? 0 : 1);
