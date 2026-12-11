@@ -818,3 +818,4 @@ body[data-acceso="entrar"] :is(main>:not([data-acceso]),.close,[data-capsula]){d
 .entrar-btn:disabled{opacity:.6;cursor:wait;transform:none}
 .entrar-msg{min-height:1.5em;font-size:15px;line-height:1.5;color:#ffd1d8;text-align:center}
 .quien-menu .quien-salir{margin-top:4px;border-top:1px solid var(--line);border-radius:0 0 12px 12px;color:var(--muted)}
+.entrar-fila input:focus,.entrar-fila input:focus-visible{outline:none}
