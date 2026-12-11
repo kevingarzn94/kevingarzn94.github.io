@@ -2,6 +2,47 @@
 
 **Publicado hasta `c4af12d`**, con push compartido y despliegue confirmado por Kevin. HTTPS forzado, Search Console verificado, sitemap correcto con nueve páginas descubiertas y prueba en vivo apta para indexación. Indexación efectiva y rendimiento orgánico aún sin confirmar. Guía actual: [continuidad](continuidad.md).
 
+## Retomar aquí · espacios privados de proyecto (11 de diciembre de 2026)
+
+**Publicado** en `b955693` (workflow de Pages en verde) y comprobado en producción el 11/12: sin clave muestra el aviso y no carga nada; con la clave vigente carga todo desde Supabase (imágenes con URL firmadas); la clave anterior ya no abre; el alias en minúsculas redirige conservando el `#`; `noindex` y fuera del sitemap y de robots.txt. Base cargada con la semilla limpia (sin ediciones de prueba). 89/89 pruebas de seguridad; Advisors de Security y Performance en cero.
+
+**Estado por sección** (ruta y secciones en `apps/portfolio/content/interno.json`):
+- 00 Inicio · activa: fotos, «Cómo vamos» (total 13 %), lo que viene y fechas clave.
+- 01 Brief · activa, 90 %: faltan datos que debe completar la pareja (hora, dónde se conocieron, tono y vestuario).
+- 02 Color · activa, 60 %: cinco paletas editables con ♡; falta que la pareja marque sus ♡ y que Paula o Kevin marquen la elegida (pasa a 100 %).
+- 03 a 12 (Referentes, Concepto, Storyboard, Producción, Grabación, Ilustración, Fotos y video, Save the Date, Invitación, Entregables) · expectativa: página breve con fecha **propuesta** (sin confirmar) y «Qué necesitamos», editables por el equipo; cuentan 0 %.
+
+**Cómo entrar**
+- Producción: el link con la clave está solo en `private/interno/<ruta>/nube.json` (campo `link`). Abrirlo desde ese archivo; no pegarlo en chats, documentos ni capturas.
+- Local con los datos reales: `npm start` y abrir `http://127.0.0.1:8766/<ruta>/#k=<clave>` con la misma clave. Con `#local` se abre una copia de prueba que vive solo en el navegador (desde `private/interno/<ruta>/datos-local.json`). Para el celular en la misma red: `npm start -- --red`.
+
+**Llaves y clave** (nunca mostrarlas: nombrarlas por archivo y últimos 4 caracteres)
+- Publicable: en `interno.json`; es pública por diseño.
+- Secreta: solo en `.env` como `SUPABASE_SECRET_KEY` (ignorado por Git). Se usa en carga, respaldo y rotación.
+- Clave del link: solo en `nube.json`. Ambas se rotaron el 11/12 porque quedaron visibles en capturas; las anteriores ya no sirven. Rotar la clave: `npm run interno:rotar-clave`. Rotar la secreta: panel de Supabase → Settings → API Keys (crear nueva, pegarla en `.env`, borrar la vieja).
+
+**Activar una sección**
+1. Hoy solo Brief y Color tienen página completa. Para otra, primero construir su página (`apps/portfolio/src/interno/<slug>.html` y `.js`, como Color) y su parte del documento.
+2. Cambiar su `estado` a `activa` en `interno.json` (`oculta` la saca del sitio).
+3. **Con la pareja ya usando el espacio, no correr `npm run interno:carga -- --reemplazar`: borra lo que hayan escrito.** Los datos nuevos de una sección se agregan sin tocar los existentes (hacer antes `npm run respaldo`).
+4. `npm run check`, `npm run build`, capturas, `npm run interno:seguridad` y publicar solo con autorización de Kevin.
+
+**Si Supabase se pausa**
+- Panel → proyecto → **Restore project**. Hay 1 año para hacerlo (fuente en `supabase/README.md`).
+- Mientras tanto, cada persona sigue trabajando en su navegador y todo se sincroniza al volver.
+- El latido (`.github/workflows/supabase-latido.yml`) corre cada 3 días; el próximo es el 13/12. Si GitHub lo desactiva por 60 días sin actividad: Actions → «Latido de Supabase» → **Enable workflow**.
+
+**Respaldo:** `npm run respaldo` → `private/respaldos/<ruta>-<fecha>/` (`filas.json`, `documento.json`, `archivos/`). Hacerlo de vez en cuando y siempre antes de cambiar el esquema o cargar datos.
+
+**Pendientes en orden**
+1. Kevin prueba el link en el celular y confirma las fechas propuestas.
+2. Kevin envía el link a la pareja (el borrador del mensaje está en la carpeta del proyecto, fuera del repo).
+3. La pareja completa los datos que faltan en el Brief y marca sus ♡ en Color.
+4. Paula o Kevin marcan la paleta elegida: Color llega a 100 %.
+5. Construir la siguiente sección (Referentes) cuando toque.
+6. `npm run respaldo` periódico y revisar en Actions que el latido del 13/12 salga en verde.
+7. Siguen vigentes los pendientes del portafolio público (README).
+
 ## Cierre documental de la sesión
 
 README convertido en punto de inicio permanente; continuidad consolidada desde la base v2 hasta SEO orgánico; instrucciones de publicación actualizadas y documentos antiguos señalados como históricos. Sin cambios funcionales ni publicación de esta documentación por el agente. No se guardan credenciales ni tokens de verificación. Validación de este cierre documental: enlaces relativos correctos, `git diff --check`, `npm run check` (nueve páginas y SEO) y `npm run build` correctos. No fue necesaria una nueva revisión visual: no se alteró la interfaz.
