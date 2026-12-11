@@ -4,7 +4,7 @@
 
 ## Retomar aquí · espacios privados de proyecto (11 de diciembre de 2026)
 
-**Publicado** en `b955693` (workflow de Pages en verde) y comprobado en producción el 11/12: sin clave muestra el aviso y no carga nada; con la clave vigente carga todo desde Supabase (imágenes con URL firmadas); la clave anterior ya no abre; el alias en minúsculas redirige conservando el `#`; `noindex` y fuera del sitemap y de robots.txt. Base cargada con la semilla limpia (sin ediciones de prueba). 89/89 pruebas de seguridad; Advisors de Security y Performance en cero.
+**Entrada con palabra clave, publicada** en `4032e82` (11/12): link limpio `kevingarzon.com/<ruta>/` + palabra clave. Comprobado en producción: sin sesión solo se ve la entrada («Este espacio es privado», campo «Palabra clave» y Entrar); una palabra equivocada no entra; el alias en minúsculas redirige; `noindex` y fuera del sitemap y de robots.txt. La prueba con la palabra correcta en producción la hace Kevin. Pruebas contra la base real con una palabra temporal (luego reemplazada por la de Kevin): todas bien, incluido el bloqueo. Advisors de Security y Performance en cero. La primera publicación (`b955693`, con la clave en el link) quedó reemplazada: los links con `#k=` ya no abren.
 
 **Estado por sección** (ruta y secciones en `apps/portfolio/content/interno.json`):
 - 00 Inicio · activa: fotos, «Cómo vamos» (total 13 %), lo que viene y fechas clave.
@@ -13,13 +13,15 @@
 - 03 a 12 (Referentes, Concepto, Storyboard, Producción, Grabación, Ilustración, Fotos y video, Save the Date, Invitación, Entregables) · expectativa: página breve con fecha **propuesta** (sin confirmar) y «Qué necesitamos», editables por el equipo; cuentan 0 %.
 
 **Cómo entrar**
-- Producción: el link con la clave está solo en `private/interno/<ruta>/nube.json` (campo `link`). Abrirlo desde ese archivo; no pegarlo en chats, documentos ni capturas.
-- Local con los datos reales: `npm start` y abrir `http://127.0.0.1:8766/<ruta>/#k=<clave>` con la misma clave. Con `#local` se abre una copia de prueba que vive solo en el navegador (desde `private/interno/<ruta>/datos-local.json`). Para el celular en la misma red: `npm start -- --red`.
+- Producción: `https://kevingarzon.com/<ruta>/` y la palabra clave, que está solo en `private/interno/<ruta>/nube.json` (campo `palabra`). Abrir el archivo para copiarla; no pegarla en chats, documentos ni capturas. A la pareja: el link en un mensaje y la palabra en otro.
+- La sesión se recuerda 90 días en ese navegador. «Salir», en el menú de ¿Quién eres?, la cierra y borra los datos guardados en ese navegador.
+- **Bloqueo:** 10 palabras equivocadas en 15 minutos bloquean la entrada **para todos** durante 15 minutos; mientras tanto, ni la palabra correcta entra («Demasiados intentos, esperen unos minutos»). Se libera solo. Si urge, `npm run interno:rotar-clave` borra los intentos, pero también cierra todas las sesiones.
+- Local con los datos reales: `npm start` y abrir `http://127.0.0.1:8766/<ruta>/` con la misma palabra. Con `#local` se abre una copia de prueba que vive solo en el navegador (desde `private/interno/<ruta>/datos-local.json`). Para el celular en la misma red: `npm start -- --red`.
 
-**Llaves y clave** (nunca mostrarlas: nombrarlas por archivo y últimos 4 caracteres)
+**Llaves y palabra** (nunca mostrarlas: nombrar las llaves por archivo y últimos 4 caracteres; la palabra, solo por archivo)
 - Publicable: en `interno.json`; es pública por diseño.
-- Secreta: solo en `.env` como `SUPABASE_SECRET_KEY` (ignorado por Git). Se usa en carga, respaldo y rotación.
-- Clave del link: solo en `nube.json`. Ambas se rotaron el 11/12 porque quedaron visibles en capturas; las anteriores ya no sirven. Rotar la clave: `npm run interno:rotar-clave`. Rotar la secreta: panel de Supabase → Settings → API Keys (crear nueva, pegarla en `.env`, borrar la vieja).
+- Secreta: solo en `.env` como `SUPABASE_SECRET_KEY` (ignorado por Git). Se usa en carga, respaldo, palabra y pruebas. Rotada el 11/12.
+- Palabra clave: solo en `nube.json`. La fija o cambia Kevin con `npm run interno:rotar-clave` en su terminal (la pide dos veces sin mostrarla y exige 8 letras). Se compara normalizada: minúsculas, sin tildes, sin espacios, guiones ni puntos. En la base queda solo un hash lento con sal. Cambiarla cierra todas las sesiones. Rotar la secreta: panel de Supabase → Settings → API Keys (crear una nueva, pegarla en `.env`, borrar la vieja).
 
 **Activar una sección**
 1. Hoy solo Brief y Color tienen página completa. Para otra, primero construir su página (`apps/portfolio/src/interno/<slug>.html` y `.js`, como Color) y su parte del documento.
@@ -35,8 +37,8 @@
 **Respaldo:** `npm run respaldo` → `private/respaldos/<ruta>-<fecha>/` (`filas.json`, `documento.json`, `archivos/`). Hacerlo de vez en cuando y siempre antes de cambiar el esquema o cargar datos.
 
 **Pendientes en orden**
-1. Kevin prueba el link en el celular y confirma las fechas propuestas.
-2. Kevin envía el link a la pareja (el borrador del mensaje está en la carpeta del proyecto, fuera del repo).
+1. Kevin entra en producción con su palabra, en celular y computador. Comprueba que se recuerda al recargar y al cambiar de página, y que «Salir» la olvida; luego confirma las fechas propuestas. Es lo único del acceso que no probó Claude, porque no conoce la palabra.
+2. Kevin envía a la pareja el link y, en otro mensaje, la palabra (el borrador está en la carpeta del proyecto, fuera del repo).
 3. La pareja completa los datos que faltan en el Brief y marca sus ♡ en Color.
 4. Paula o Kevin marcan la paleta elegida: Color llega a 100 %.
 5. Construir la siguiente sección (Referentes) cuando toque.
