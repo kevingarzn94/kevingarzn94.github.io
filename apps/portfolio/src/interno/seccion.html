@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<head>
+%%HEAD%%
+</head>
+<body class="interno" data-seccion="%%SLUG%%">
+<a class="skip" href="#contenido">Saltar al contenido</a>
+%%TOP%%
+<main id="contenido">
+ %%PAGE_HEAD%%
+ %%ACCESO%%
+ <section class="act paper espera-act" aria-labelledby="incluye-t">
+  <div class="act-head">
+   <p class="label rv">Próximamente <b>/</b> <span data-fecha-seccion="%%SLUG%%">fecha por definir</span></p>
+   <h2 class="display" id="incluye-t">Qué va a <em>tener.</em></h2>
+  </div>
+  <ul class="checklist simple stag">%%INCLUYE%%</ul>
+ </section>
+ <section class="act ink" aria-labelledby="necesitamos-t">
+  <div class="act-head">
+   <p class="label rv">De ustedes <b>/</b> para este paso</p>
+   <h2 class="display" id="necesitamos-t">Qué <em>necesitamos.</em></h2>
+  </div>
+  <ul class="checklist simple stag" data-necesitamos>%%NECESITAMOS%%</ul>
+ </section>
+ <section class="act paper" aria-labelledby="notas-t" data-requiere-datos hidden>
+  <div class="act-head">
+   <p class="label rv">Mientras tanto <b>/</b> notas</p>
+   <h2 class="display" id="notas-t">Déjennos <em>una nota.</em></h2>
+  </div>
+  <div class="hilo-seccion" data-hilo-seccion></div>
+ </section>
+</main>
+%%CIERRE%%
+%%CAPSULA%%
+</body>
+</html>

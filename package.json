@@ -3,13 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Portafolio personal de Kevin Garz\u00f3n",
+  "description": "Portafolio personal de Kevin Garzón",
   "engines": {
     "node": ">=22"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "node scripts/dev.mjs",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "respaldo": "node scripts/interno-respaldo.mjs",
+    "interno:carga": "node scripts/interno-carga.mjs",
+    "interno:seguridad": "node scripts/interno-seguridad.mjs",
+    "interno:rotar-clave": "node scripts/interno-rotar-clave.mjs"
   }
 }

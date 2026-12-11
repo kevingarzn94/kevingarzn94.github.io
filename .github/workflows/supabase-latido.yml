@@ -1,0 +1,25 @@
+# Latido de Supabase: el plan gratis pausa un proyecto tras 7 días sin actividad.
+# Cada 3 días llama a la función public.latido(), que no lee ni devuelve datos (solo cuenta como actividad).
+# Usa la URL y la llave publicable de apps/portfolio/content/interno.json (públicas por diseño): no necesita secretos.
+name: Latido de Supabase
+on:
+  schedule:
+    - cron: '17 13 */3 * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  latido:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: apps/portfolio/content/interno.json
+          sparse-checkout-cone-mode: false
+      - name: Llamar latido()
+        run: |
+          URL=$(node -p "require('./apps/portfolio/content/interno.json').nube.url")
+          LLAVE=$(node -p "require('./apps/portfolio/content/interno.json').nube.llave")
+          curl --fail --silent --show-error --max-time 30 -X POST "$URL/rest/v1/rpc/latido" \
+            -H "apikey: $LLAVE" -H "Content-Type: application/json" -d '{}' -o /dev/null -w "latido: HTTP %{http_code}\n"

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<head>
+%%HEAD%%
+</head>
+<body class="interno" data-seccion="%%SLUG%%">
+<a class="skip" href="#contenido">Saltar al contenido</a>
+%%TOP%%
+<main id="contenido">
+ <section class="hero ink" id="inicio" aria-labelledby="h1">
+  <div class="hero-top ha" style="--d:0"><span>Antes del diseño</span><span data-campo="fecha-corta">· · ·</span></div>
+  <div class="hero-title">
+   <p class="label ha" style="--d:1">Save the Date <span class="ast-mini">%%AST%%</span> <span data-campo="lema">el proceso</span></p>
+   <h1 id="h1" data-campo="pareja">Espacio de <em>proyecto.</em></h1>
+  </div>
+  <div class="fan" data-fan aria-hidden="true"></div>
+  <dl class="facts">
+   <div><dt>Fecha</dt><dd data-f="fecha" class="empty">Por conversar</dd></div>
+   <div><dt>Lugar</dt><dd data-f="lugar" class="empty">Por conversar</dd></div>
+   <div><dt>Ceremonia</dt><dd data-f="ceremonia" class="empty">Por conversar</dd></div>
+   <div><dt>Invitados</dt><dd data-f="invitados" class="empty">Por conversar</dd></div>
+  </dl>
+  <a class="cue ha" style="--d:10" href="#avances">Desliza para empezar <span aria-hidden="true">↓</span></a>
+ </section>
+
+ %%ACCESO%%
+
+ <section class="act paper" id="avances" aria-labelledby="avances-t">
+  <div class="act-head">
+   <p class="label rv">El proceso <b>/</b> avances</p>
+   <h2 class="display" id="avances-t">Cómo <em>vamos.</em></h2>
+  </div>
+  <div class="lede rv">
+   <p class="big">Cada paso tiene su página. Paula y Kevin marcan cuánto lleva cada uno; el proyecto completo es el promedio de <em>todo el proceso.</em></p>
+   <div class="general" data-general hidden>
+    <p class="general-num"><b data-general-pct>0</b><em>%</em></p>
+    <p class="note" data-general-nota>del proceso completo · lo que viene cuenta 0 %</p>
+   </div>
+  </div>
+ </section>
+
+ %%AVANCES%%
+
+ <section class="act ink viene-act" id="viene" aria-labelledby="viene-t">
+  <div class="act-head">
+   <p class="label rv">El proceso <b>/</b> lo que viene</p>
+   <h2 class="display" id="viene-t">Paso a <em>paso.</em></h2>
+  </div>
+  <p class="big rv viene-lede">Lo que sigue, en orden. Cada paso se abre cuando llega su momento; mientras tanto ya pueden entrar, ver qué va a tener y dejar notas.</p>
+  %%PROXIMOS%%
+ </section>
+
+ <section class="act paper" id="fechas" data-requiere-datos hidden aria-labelledby="fechas-t">
+  <div class="act-head">
+   <span class="act-num" aria-hidden="true">✱</span>
+   <p class="label rv">Fechas clave <b>/</b> el calendario</p>
+   <h2 class="display" id="fechas-t">Cuánto <em>falta.</em></h2>
+  </div>
+  <dl class="counters stag" data-lista="contadores"></dl>
+  <ol class="timeline" data-lista="fechas"></ol>
+ </section>
+
+ <section class="act ink" id="sigue" data-requiere-datos hidden aria-labelledby="sigue-t">
+  <div class="act-head">
+   <p class="label rv">Estado <b>/</b> próximos pasos</p>
+   <h2 class="display" id="sigue-t">Lo que <em>sigue.</em></h2>
+  </div>
+  <ul class="checklist two" data-lista="estado"></ul>
+  <div class="groups" data-lista="proximos"></div>
+ </section>
+</main>
+%%CIERRE%%
+%%CAPSULA%%
+</body>
+</html>

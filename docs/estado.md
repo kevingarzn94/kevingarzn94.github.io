@@ -216,3 +216,51 @@ Portada y ocho casos revisados en escritorio y móvil. [Informe, correcciones y 
 
 ### Search Console — 17 de noviembre de 2026
 - Google inició la validación de «noindex» (7) y «Página con redirección» (1) el 16/11. Producción revisada: las páginas llevan `index, follow` y `www`/`http` redirigen a la canónica. Sitemap reenviado por el agente desde la sesión de Kevin: «Correcto», 18 páginas descubiertas. Falta el correo con el resultado de la validación.
+
+### Espacio interno de proyecto `/interno/` · Fase 1 — 10 de diciembre de 2026
+- Nuevo espacio privado para proyectos de pareja (estudio de bodas de Paula & Kevin), en **una sola ruta genérica `/interno/`**: la clave del link (`#k=…`) identifica el proyecto, así que en el repositorio no aparece ningún nombre de pareja ni dato personal. Wordmark «paula & kevin*» en la cabecera; el pie enlaza al portafolio.
+- Fuentes: `content/interno.json` (11 secciones genéricas 00–10 y nombres de fase), `src/interno/index.html` (00 Inicio), `src/interno/seccion.html` (plantilla común 01–10), `src/interno/interno.js` (módulo), `libs/ui/styles/interno.css` (solo se carga en `/interno/`).
+- Build (`buildInterno` en `scripts/build.mjs`): `noindex, nofollow, noarchive`, `no-referrer`, sin canonical, og:, hreflang ni selector de idioma; fuera del sitemap; `robots.txt` no lo menciona. Ninguna página pública enlaza a `/interno/`.
+- JS: lee la clave de `#k=` y la guarda en el navegador, conserva el `#` en los enlaces internos, «Saltar al contenido» no borra el `#`, selector «¿Quién eres?» guardado en el navegador. Sin clave: aviso de espacio privado. Con clave: aviso de que la conexión de datos llega en la Fase 2. Todo dato se pinta con nodos/`textContent`.
+- Vista previa local con datos reales: `#local` (solo en 127.0.0.1/localhost) lee `/interno/datos-local.json`, que `scripts/dev.mjs` sirve directamente desde `private/interno/` (fuera de Git). El build nunca lo copia a `dist/`.
+- Check: 11 páginas privadas con noindex/no-referrer y sin metadatos públicos; `dist/interno` solo con HTML/CSS/JS; sitemap y robots.txt sin `/interno/`; ninguna página pública (ES, EN, 404) enlaza la ruta; fuentes del espacio sin imágenes ni `data:image` ni `innerHTML`. Los asserts de las 9 + 9 páginas públicas no cambian.
+- Validación: `npm run check` y `npm run build` correctos. Revisado con emulación móvil real (390 px) y escritorio (1440 px): 00 Inicio y 08 Producción con `#local`, 00 sin clave y 02 con clave; sin desborde horizontal. Comprobado por script: 17 enlaces internos conservan el `#`, selector «¿Quién eres?» guarda la persona. Capturas en `private/interno/capturas/` (fuera de Git). Corregido el pie en móvil (la nota tomaba 280 px de alto en columna).
+- Ojo: `site.css` da estilo global a `h1`, `details/summary` y oculta `nav a:nth-child(2)` bajo 520 px; `interno.css` lo anula donde hace falta (anterior/siguiente).
+- Reiniciar `npm start` (cambiaron `build.mjs` y `dev.mjs`).
+- Estado: **local, sin commit ni publicar.** Siguiente: Fase 2 (Supabase, cuenta personal de Kevin).
+
+### Espacios privados de proyecto · Parte 1 — 10 de diciembre de 2026
+- La ruta genérica `/interno/` pasa a **una ruta por proyecto** (`interno.json` → `proyectos`), con alias que redirigen conservando el `#`. Solo se compilan las pestañas visibles (Inicio, Brief, Color).
+- Páginas con `tokens.css` + `interno.css` propio (sin `style.css`): portada igual a la del cuestionario (barra oscura con wordmark, contexto y estado de guardado, «Antes del diseño» y fecha, brillo que sigue el cursor, grano, nombres con «&» en serif rosa coral, abanico de 5 polaroids que entra repartido y flota, datos Fecha · Lugar · Ceremonia · Invitados, «Desliza para empezar»).
+- Debajo: promedio general, un acto por avance (número, título, resumen, medidor), cuenta regresiva y calendario (el hito de hoy dice «Hoy»; la cuenta salta al siguiente que no ha pasado), estado y próximos pasos.
+- Cápsula flotante como navegación del proyecto (00 Inicio · 01 Brief · 02 Color) con %, línea de progreso y marca de finalizado. Medidor editable solo por el equipo; guarda quién, cuándo e historial.
+- Capa de datos local (`localStorage` + descargar/abrir copia .json + volver al original); `dev.mjs` sirve datos y fotos desde `private/interno/<ruta>/`.
+- Check reescrito por ruta y alias. Validado con `npm run check`, `npm run build` y capturas a 390 y 1440 px (sin desborde).
+
+### Espacios privados de proyecto · Parte 2 (Brief) — 10 de diciembre de 2026
+- Correcciones: el contenido ya no depende de que se disparen las apariciones (sin JS, con movimiento reducido o al imprimir se ve todo); los contadores escriben el número final de entrada; el hero no pasa de 1080 px de alto.
+- Brief: el cuestionario completo (intro, capítulos 01–04 con sus controles: texto, palabras, listas, tarjetas, fecha con cuenta, día/noche, invitados, paleta, estilos, tono, letra, enlaces; 03 «La pregunta»; 05 «Todo lo que nos contaron, junto» con boceto y resumen descargable), dibujado desde los datos del proyecto con las respuestas cargadas. Editar en el mismo lugar, notas firmadas, complementos por capítulo, historial con volver a la anterior o a la original, y la capa «Nuestra lectura» aparte (mostrar/ocultar).
+- Cápsula de dos niveles en Brief (capítulos dentro de «Brief»).
+- Validado con `npm run check`, `npm run build`, prueba de edición por script y capturas a 390 y 1440 px.
+
+### Espacios privados de proyecto · tanda 1 de ajustes — 10 de diciembre de 2026
+- Secciones con tres estados (`activa`, `expectativa`, `oculta`) en el orden del proceso, 13 en total; las de expectativa tienen página corta (qué va a tener, fecha estimada, qué se necesita, notas). Inicio suma «Paso a paso» con lo que viene.
+- Total del proyecto ponderado: activas + expectativa (estas al 0 %), peso por sección editable por el equipo.
+- Cápsula: nombre completo en `aria-label` y tooltip, inicial en el celular, lo que viene atenuado y agrupado en «+N» en el celular (sin desborde a 390 px).
+- Editor de notas compartido en su lugar (sin saltos ni cambios en el `#`), con links limpios e imágenes comprimidas en el navegador, sin EXIF, en IndexedDB. Corrige que «+ Nota» llevaba la página arriba (el selector de persona tomaba el foco arriba).
+- Respuestas vacías muestran una invitación; la copia del navegador de otra versión se descarta.
+- Validado: check, build, comparación de las respuestas campo por campo, prueba de nota en su lugar (sin salto, `#` igual) e imagen de 10,8 MB con GPS reducida a 85 KB WebP sin EXIF.
+
+### Espacios privados de proyecto · tanda 2 (Color) — 11 de diciembre de 2026
+- Datos: la copia del navegador ya no se descarta cuando cambia la semilla; fusión en tres vías con respaldo automático descargable y conflictos visibles (se conservan las dos versiones). Prueba unitaria (15 casos) y en navegador.
+- Brief: tarjetas con el texto arriba, completo, y la tarjeta crece (sin cortes de palabra).
+- Cierres por sección (`cierre` en `interno.json`) y cierre neutro por defecto.
+- `npm start -- --red` para probar en el celular (aviso de exposición; por defecto sigue en 127.0.0.1).
+- Secciones en expectativa: fecha estimada propuesta/confirmada y «Qué necesitamos» editables por el equipo.
+- Color: paletas completas desde datos privados, edición de HEX con recolor en vivo, nombres y textos, variantes, historial, volver a la original, notas, ♡ por persona con resumen y coincidencias, paleta elegida que lleva Color al 100 %. Validado con script (votos, recolor, HEX inválido, nombre, historial, original, variante, elegida, nota en su sitio, `#` sin cambios, sin desborde a 390 px).
+
+### Espacios privados de proyecto · Fase 2 (Supabase), código listo — 11 de diciembre de 2026
+- Esquema y RLS versionados en `supabase/migrations/` (sin secretos ni datos): proyecto (solo el hash de la clave), contenido, notas, historial (solo se agrega), votos, avances y fechas; bucket privado `proyectos` con URL firmadas que caducan. Acceso solo si el SHA-256 de la clave del link (cabecera `x-clave`) coincide.
+- Modo nube en la capa de datos (`nube.js`, `filas.js`): cada respuesta, nota, voto, avance y paleta es su propia fila; se guarda primero en el navegador y se sincroniza fila por fila con fusión en tres vías (notas de dos personas en el mismo hilo se suman; si dos cambian lo mismo, se conservan las dos versiones). Sin conexión: se trabaja en el navegador y se sincroniza al volver. Imágenes de notas al bucket (pendientes si no hay red).
+- Scripts: `npm run interno:carga`, `npm run respaldo`, `npm run interno:seguridad`. Workflow `supabase-latido.yml` cada 3 días. `npm run check` falla si encuentra una llave secreta en archivos versionables o en `dist/`.
+- Probado contra una imitación local de la API: acceso sin clave / clave equivocada / clave correcta, edición, historial, nota con imagen, nota de otro dispositivo, conflicto, sin conexión y vuelta, votos y URL firmadas. Contra la base real (11/12): SQL aplicado, carga inicial limpia (56 + 2 + 10 filas, 55 imágenes), 89/89 pruebas de seguridad (incluye que PostgREST y Storage ven `x-clave`, CORS con esa cabecera, subir/firmar/borrar en `notas/`, clave de 31 caracteres) y una vuelta real de escritura desde el navegador, luego revertida. Segunda migración (`(select …)` en políticas, función *security definer* fuera del esquema expuesto) pendiente de aplicar en el panel. Plazo de restauración corregido a 1 año con fuente.

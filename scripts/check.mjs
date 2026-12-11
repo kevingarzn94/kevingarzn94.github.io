@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFile, access, readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { build, root } from './build.mjs';
+import { build, root, internoConfig, mismaCarpeta } from './build.mjs';
 await build();
 const dist = path.join(root,'dist');
 const pages = (await readdir(dist)).filter(file => file.endsWith('.html') && file !== '404.html');
@@ -77,3 +77,80 @@ const schema = JSON.parse(home.match(/<script type="application\/ld\+json">([\s\
 assert.equal(schema['@graph'][0].name, 'Kevin Garzón');
 assert.equal(schema['@graph'][0].url, 'https://kevingarzon.com/');
 console.log('OK: indexación, canonical, sitemap y datos estructurados.');
+
+// Espacios privados de proyecto (content/interno.json → proyectos): noindex, fuera del sitemap y de robots.txt,
+// sin enlaces desde el portafolio y sin imágenes ni datos de ninguna pareja en el repositorio.
+const { proyectos, tabs } = await internoConfig();
+assert(tabs.length >= 1 && tabs[0].slug === 'index', 'interno.json: Inicio es la primera pestaña visible');
+assert(!(await readdir(dist)).includes('interno'), 'dist: sin la ruta genérica antigua /interno/');
+const rutas = proyectos.flatMap(p => [p.ruta, ...(p.alias || [])]);
+let internas = 0;
+for (const { ruta, alias = [] } of proyectos) {
+  const dir = path.join(dist, ruta);
+  const files = await readdir(dir);
+  assert(files.every(file => /\.(?:html|css|js)$/.test(file)), `dist/${ruta}: solo HTML, CSS y JS (${files.join(', ')})`);
+  const pages = files.filter(file => file.endsWith('.html'));
+  assert.deepEqual(pages.sort(), tabs.map(s => `${s.slug}.html`).sort(), `dist/${ruta}: solo las pestañas visibles`);
+  for (const file of pages) {
+    const html = await readFile(path.join(dir, file), 'utf8');
+    const head = html.match(/<head>[\s\S]*?<\/head>/)[0];
+    const rel = `${ruta}/${file}`;
+    assert(head.includes('<meta name="robots" content="noindex, nofollow, noarchive">'), `${rel}: noindex`);
+    assert(head.includes('<meta name="referrer" content="no-referrer">'), `${rel}: no-referrer`);
+    assert(!/rel="canonical"|property="og:|hreflang|twitter:|application\/ld\+json/.test(head), `${rel}: sin canonical, og:, hreflang ni datos estructurados`);
+    assert(!html.includes('lang-switch') && !html.includes('lang-toggle') && !html.includes('style.css'), `${rel}: sin selector de idioma ni estilos del portafolio`);
+    assert(!/{{|%%/.test(html), `${rel}: plantilla pendiente`);
+    assert(!/<img\b|data:image|<video\b|<picture\b/i.test(html), `${rel}: sin imágenes`);
+    const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(x => x[1]);
+    assert.equal(new Set(ids).size, ids.length, `${rel}: IDs duplicados`);
+    assert.equal((html.match(/<h1(?:\s[^>]*)?>/g) || []).length, 1, `${rel}: h1 único`);
+    assert(html.includes('paula &amp; kevin'), `${rel}: wordmark del espacio`);
+    assert.equal((html.match(/data-avance="/g) || []).length, tabs.length, `${rel}: cápsula con las pestañas visibles`);
+    for (const m of html.matchAll(/(?:src|href)="([^"]+)"/g)) {
+      if (/^(?:https?:|#)/.test(m[1])) continue;
+      const resource = m[1].split(/[?#]/)[0];
+      await access(resource.startsWith('/') ? path.join(dist, resource === '/' ? 'index.html' : resource) : path.join(dir, resource));
+    }
+    internas++;
+  }
+  for (const name of alias) {
+    if (await mismaCarpeta(path.join(dist, name), dir)) { console.log(`Nota: disco sin distinción de mayúsculas; /${name}/ es la misma carpeta que /${ruta}/ (el alias se genera en GitHub Actions).`); continue; }
+    for (const s of tabs) {
+      const html = await readFile(path.join(dist, name, `${s.slug}.html`), 'utf8');
+      assert(html.includes('noindex') && html.includes(`location.replace('/${ruta}/`) && html.includes('+ location.hash'), `${name}/${s.slug}.html: redirige a /${ruta}/ conservando el #`);
+    }
+  }
+}
+for (const ruta of rutas) {
+  assert(!sitemap.includes(`/${ruta}/`), `sitemap: sin /${ruta}/`);
+  assert(!robots.includes(ruta), `robots.txt: no nombra /${ruta}/`);
+}
+for (const rel of [...entries.map(e => e.rel), '404.html']) {
+  const html = await readFile(path.join(dist, rel), 'utf8');
+  for (const ruta of rutas) assert(!new RegExp(`(?:href|src|action)="[^"]*/?${ruta}/`, 'i').test(html) && !html.includes(`/${ruta}/`), `${rel}: no enlaza ni nombra /${ruta}/`);
+}
+// Fuentes del espacio: sin imágenes incrustadas ni referencias a fotos (las fotos viven en el bucket privado).
+const internoSources = ['apps/portfolio/content/interno.json', 'libs/ui/styles/interno.css',
+  ...(await readdir(path.join(root, 'apps/portfolio/src/interno'))).map(file => `apps/portfolio/src/interno/${file}`)];
+for (const source of internoSources) {
+  const text = await readFile(path.join(root, source), 'utf8');
+  assert(!/data:image|<img\b|\.(?:jpe?g|png|webp|gif|heic|avif)\b/i.test(text), `${source}: sin imágenes`);
+  assert(!/\.innerHTML\s*=|insertAdjacentHTML|outerHTML\s*=|document\.write/.test(text), `${source}: datos con nodos y textContent, no innerHTML`);
+}
+// Secretos: la llave secreta de Supabase no puede estar en ningún archivo versionable ni en dist/.
+{
+  const { execFileSync } = await import('node:child_process');
+  let archivos = [];
+  try { archivos = execFileSync('git', ['ls-files', '-co', '--exclude-standard', '-z'], { cwd: root }).toString().split('\0').filter(Boolean); } catch { /* sin git: se revisan dist y fuentes del espacio */ }
+  const revisar = [...archivos, ...(await readdir(path.join(root, 'dist'), { recursive: true })).map(f => path.join('dist', f))];
+  for (const archivo of revisar) {
+    if (/\.(png|jpe?g|webp|gif|mp4|pdf|ico|woff2?)$/i.test(archivo)) continue;
+    const texto = await readFile(path.join(root, archivo), 'utf8').catch(() => '');
+    assert.ok(!/sb_secret_[\w-]{8,}/.test(texto), `${archivo}: contiene una llave secreta de Supabase`);
+    assert.ok(!/eyJhbGciOi[\w-]{20,}\.[\w-]{20,}/.test(texto) || archivo.startsWith('dist/') === false && !/service_role/.test(texto), `${archivo}: parece contener un JWT de servicio`);
+  }
+  for (const archivo of archivos) assert.ok(!/^\.env($|\.)(?!example$)/.test(archivo), `${archivo}: .env no se versiona`);
+  const { nube } = JSON.parse(await readFile(path.join(root, 'apps/portfolio/content/interno.json'), 'utf8'));
+  if (nube) assert.match(nube.llave, /^sb_publishable_/, 'interno.json: la llave debe ser la publicable');
+}
+console.log(`OK: espacios de proyecto, ${internas} páginas privadas en ${proyectos.length} ruta(s) (noindex, fuera del sitemap y de robots.txt, sin enlaces públicos ni imágenes).`);

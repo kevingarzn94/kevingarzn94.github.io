@@ -35,7 +35,7 @@ Node.js 22 o superior; no necesita instalar dependencias.
 npm start
 ```
 
-Abrir http://127.0.0.1:8766/. El servidor recompila al guardar y solo escucha en loopback. Si cambia `scripts/build.mjs`, detenerlo y volver a ejecutar `npm start`. No abrir el HTML generado como archivo: los módulos necesitan HTTP.
+Abrir http://127.0.0.1:8766/. El servidor recompila al guardar y solo escucha en loopback. Para probar en el celular, `npm start -- --red` (o `HOST=0.0.0.0 npm start`) lo abre a la red local mientras corre y muestra la IP; avisa que queda expuesto. Cerrarlo al terminar. Si cambia `scripts/build.mjs`, detenerlo y volver a ejecutar `npm start`. No abrir el HTML generado como archivo: los módulos necesitan HTTP.
 
 ```sh
 npm run check
@@ -51,6 +51,7 @@ npm run build
 | `apps/portfolio/src/index.html` y `src/sections/` | Portada y secciones compartidas |
 | `apps/portfolio/src/pages/` | Ocho casos en HTML |
 | `apps/portfolio/src/en/` | Versión en inglés (`/en/`): misma estructura; validar con `scripts/i18n-structure.py` |
+| `apps/portfolio/src/interno/`, `content/interno.json`, `libs/ui/styles/interno.css` | Espacios privados de proyecto: una ruta por proyecto declarada en `interno.json` (`proyectos`), con alias que redirigen conservando el `#`. Noindex, fuera del sitemap, sin enlaces públicos y sin datos ni fotos de las parejas en el repo (viven en `private/` y luego en Supabase). Ver `docs/continuidad.md`. |
 | `apps/portfolio/content/` | Identidad, enlaces e inventarios de procedencia; `cases.json` ordena los casos y genera anterior/siguiente |
 | `apps/portfolio/public/` | Recursos optimizados y JavaScript del sitio |
 | `libs/ui/styles/` | Tokens, estilos compartidos y particulares; `v2.css` cierra la cascada |

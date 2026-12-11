@@ -1,4 +1,4 @@
-import { readFile, writeFile, mkdir, readdir, rename, rm } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, readdir, rename, rm, stat } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { randomUUID, createHash } from 'node:crypto';
@@ -67,6 +67,169 @@ function projectNav(cases, file, lang) {
 // English lives in /en/ with the same file names; shared files sit one level up.
 const toParent = html => html.replace(/(["'(\s,])((?:assets\/|style\.css|v2\.js|backgrounds\.js|wedding-gallery\.js))/g, '$1../$2');
 const pagePath = file => file === 'index.html' ? '' : file;
+
+// Espacio privado de proyectos de pareja: una ruta por proyecto (content/interno.json → proyectos),
+// con un alias en minúsculas que redirige conservando el # (GitHub Pages distingue mayúsculas).
+// noindex/nofollow/noarchive, no-referrer, sin canonical, og: ni hreflang, sin selector de idioma,
+// fuera del sitemap y sin mención en robots.txt. Ninguna página pública enlaza aquí.
+// En el repositorio solo va el cascarón: los datos de cada pareja llegan con la clave del link (#k=…)
+// o, en local, con #local desde private/interno/<ruta>/ (scripts/dev.mjs). No usa style.css: carga
+// tokens.css + interno.css, así los estilos globales del portafolio no se cuelan.
+const asterisk = '<svg class="ic ic-ast" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true" focusable="false"><path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7"/></svg>';
+export async function internoConfig() {
+  const config = JSON.parse(await read('apps/portfolio/content/interno.json'));
+  for (const s of config.secciones) if (!['activa', 'expectativa', 'oculta'].includes(s.estado)) throw new Error(`Interno: estado no válido en ${s.slug}`);
+  // Las ocultas no se compilan; la numeración sigue el orden del proceso entre las que se ven.
+  const tabs = config.secciones.filter(s => s.estado !== 'oculta');
+  tabs.forEach((s, i) => { s.num = String(i).padStart(2, '0'); s.activa = s.estado === 'activa'; });
+  return { ...config, tabs };
+}
+export const mismaCarpeta = (a, b) => Promise.all([stat(a), stat(b)]).then(([x, y]) => x.ino === y.ino && x.dev === y.dev).catch(() => false);
+async function buildInterno() {
+  const { proyectos, tabs, nube = {} } = await internoConfig();
+  if (nube.llave && !/^sb_publishable_[\w-]+$/.test(nube.llave)) throw new Error('Interno: la llave de la nube debe ser la publicable (sb_publishable_…), nunca la secreta');
+  if (nube.url && !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(nube.url)) throw new Error('Interno: URL de Supabase no válida');
+  const css = await read('libs/ui/styles/tokens.css') + '\n' + await read('libs/ui/styles/interno.css');
+  const scripts = (await readdir(path.join(root, 'apps/portfolio/src/interno'))).filter(file => file.endsWith('.js'));
+  const versions = { 'interno.css': hash(css) };
+  for (const script of scripts) versions[script] = hash(await read(`apps/portfolio/src/interno/${script}`));
+  // Los módulos se importan entre sí con la versión en la URL, para que la caché no mezcle versiones.
+  const withVersions = text => text.replace(/(['"])\.\/([\w-]+\.js)\1/g, (match, quote, name) => versions[name] ? `${quote}./${name}?v=${versions[name]}${quote}` : match);
+  const file = item => `${item.slug}.html`;
+  const head = (item, script) => `<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0d0d0d">
+<title>${item.slug === 'index' ? 'Espacio de proyecto' : `${escape(item.corto)} · Espacio de proyecto`} · paula &amp; kevin</title>
+${nube.url ? `<meta name="interno-nube" content="${escape(nube.url)}">
+<meta name="interno-llave" content="${escape(nube.llave)}">
+` : ''}<link rel="stylesheet" href="interno.css?v=${versions['interno.css']}">
+<link rel="icon" type="image/png" href="../assets/favicon.png">
+<script type="module" src="${script}?v=${versions[script]}"></script>`;
+  const top = `<header class="top">
+ <a class="wordmark" href="index.html" aria-label="paula &amp; kevin, inicio del espacio">paula &amp; kevin<span>${asterisk}</span></a>
+ <div class="top-right">
+  <span class="meta" data-campo="contexto">Espacio de proyecto</span><span class="saved" data-guardado></span>
+  <details class="quien" data-quien hidden><summary><span class="visually-hidden">Persona: </span><span data-quien-actual>¿Quién eres?</span></summary><div class="quien-menu" data-quien-opciones role="group" aria-label="¿Quién eres?"></div></details>
+ </div>
+</header>`;
+  // Cápsula: las activas con nombre; las que vienen, solo con número y atenuadas (en el celular, agrupadas en «+N»).
+  const espera = tabs.filter(s => !s.activa);
+  const capsule = item => `<nav class="index${item.slug === 'index' ? '' : ' show'}${item.activa ? '' : ' en-espera'}" data-capsula aria-label="Avances del proyecto">
+ <ol>${tabs.map(s => {
+    const nombre = `${s.num} · ${s.corto}${s.activa ? '' : ' · próximamente'}`;
+    return `<li${s.activa ? '' : ' class="espera"'}><a href="${file(s)}" data-avance="${s.slug}" data-peso="${Number(s.peso) || 1}"${s.activa ? '' : ' data-espera'} aria-label="${escape(nombre)}" title="${escape(nombre)}"${s.slug === item.slug ? ' class="on" aria-current="page"' : ''}><span>${s.num}</span><b>${escape(s.corto)}</b><i class="ini" aria-hidden="true">${escape(s.corto.slice(0, 1))}</i><i class="tick" aria-hidden="true"></i></a></li>`;
+  }).join('')}</ol>
+ ${espera.length ? `<button class="mas" type="button" data-mas aria-expanded="false" aria-label="Ver las ${espera.length} secciones que vienen" title="Lo que viene">+${espera.length}</button>` : ''}
+ <span class="pct" data-pct aria-hidden="true">—</span><span class="bar" data-bar aria-hidden="true"></span>
+</nav>`;
+  const acceso = `<section class="access" data-acceso hidden role="status" aria-live="polite">
+  <p class="label">Acceso</p>
+  <p class="access-title" data-acceso-titulo></p>
+  <p class="access-text" data-acceso-texto></p>
+ </section>
+ <noscript><section class="access"><p class="access-title">Este espacio necesita JavaScript.</p><p class="access-text">Actívalo para ver los datos del proyecto.</p></section></noscript>`;
+  // Cierre: el de cada sección si lo trae (`cierre: [texto, énfasis]`), si no uno neutro del espacio.
+  const close = s => {
+    const [texto, enfasis] = s.cierre || ['Todo queda', 'aquí'];
+    const volver = s.slug === 'index'
+      ? '<a class="btn ghost" href="#inicio">↑ Volver arriba</a>'
+      : `<a class="btn ghost" href="./">← Volver al inicio</a>`;
+    return `<footer class="close${s.cierre ? '' : ' neutro'}">
+ <p class="label">Paula <b>&amp;</b> Kevin</p>
+ <h2>${escape(texto)} <em>${escape(enfasis)}.</em><span class="ast" aria-hidden="true">${asterisk}</span></h2>
+ <div class="close-volver">${volver}</div>
+ <div class="datos" data-panel-datos hidden>
+  <p class="datos-donde" data-donde></p>
+  <div class="datos-acciones">
+   <button class="btn" type="button" data-exportar>Descargar copia .json</button>
+   <label class="btn">Abrir copia .json<input type="file" accept=".json,application/json" data-importar hidden></label>
+   <button class="btn ghost" type="button" data-restablecer>Volver al archivo original</button>
+  </div>
+ </div>
+ <div class="close-bottom"><span>Espacio privado de proyecto · no aparece en buscadores; quien tenga el link puede verlo.</span><a href="/">kevingarzon.com ${arrowRight}</a></div>
+</footer>
+<div class="toast" data-toast role="status" aria-live="polite"></div>`;
+  };
+  const avanceActs = tabs.filter(s => s.slug !== 'index' && s.activa).map((s, i) => `<section class="act ${['ink', 'wine', 'paper'][i % 3]} avance" id="avance-${s.slug}" aria-labelledby="avance-${s.slug}-t">
+  <div class="act-head">
+   <span class="act-num" aria-hidden="true">${s.num}</span>
+   <p class="label rv">Avance ${s.num} <b>/</b> ${escape(s.corto)}</p>
+   <h2 class="display" id="avance-${s.slug}-t">${escape(s.titulo)} <em>${escape(s.enfasis)}.</em></h2>
+  </div>
+  <div class="lede rv">
+   <p class="big">${escape(s.resumen)}</p>
+   <div class="medidor" data-medidor="${s.slug}"></div>
+  </div>
+  <a class="btn solid abrir rv" href="${file(s)}">Abrir ${escape(s.corto)} ${arrowRight}</a>
+ </section>`).join('\n ');
+  // Lo que viene: cronología de las secciones en expectativa (la fecha estimada llega con los datos).
+  const proximos = `<ol class="viene stag" aria-label="Secciones que vienen">${espera.map(s => `<li>
+   <a href="${file(s)}">
+    <span class="v-num">${s.num}</span>
+    <span class="v-cuerpo"><b>${escape(s.titulo)} <em>${escape(s.enfasis)}</em></b><span class="v-que">${escape((s.incluye || []).join(' · ') || s.resumen)}</span></span>
+    <span class="v-fecha" data-fecha-seccion="${s.slug}"></span>
+    <span class="v-pronto">Próximamente</span>
+   </a>
+  </li>`).join('')}</ol>`;
+  const pageHead = s => `<section class="page-head ink${s.activa ? '' : ' espera'}" aria-labelledby="page-t">
+  <div class="hero-top ha" style="--d:0"><a href="index.html">${arrowLeft} Inicio</a><span data-campo="fecha-corta"></span></div>
+  <span class="act-num" aria-hidden="true">${s.num}</span>
+  <p class="label ha" style="--d:1">${s.activa ? 'Avance' : 'Sección'} ${s.num} <b>/</b> ${escape(s.corto)}${s.activa ? '' : ' <span class="pronto">Próximamente</span>'}</p>
+  <h1 class="display" id="page-t">${escape(s.titulo)} <em>${escape(s.enfasis)}.</em></h1>
+  <div class="lede">
+   <p class="big ha" style="--d:3">${escape(s.resumen)}</p>
+   <div class="medidor ha" style="--d:4" data-medidor="${s.slug}"></div>
+  </div>
+ </section>`;
+  const fill = (template, values) => {
+    const html = template.replace(/%%([A-Z_]+)%%/g, (_, key) => {
+      if (!(key in values)) throw new Error(`Interno: falta ${key}`);
+      return values[key];
+    });
+    if (html.includes('%%')) throw new Error('Interno: plantilla sin resolver');
+    return html;
+  };
+  const templates = {};
+  for (const name of ['inicio', 'brief', 'color', 'seccion']) templates[name] = await read(`apps/portfolio/src/interno/${name}.html`);
+  const scriptFor = { inicio: 'inicio.js', brief: 'brief.js', color: 'color.js', seccion: 'seccion.js' };
+  for (const { ruta, alias = [] } of proyectos) {
+    if (!/^[A-Za-z0-9-]+$/.test(ruta)) throw new Error(`Interno: ruta no válida ${ruta}`);
+    const out = path.join(root, 'dist', ruta);
+    await mkdir(out, { recursive: true });
+    await atomicWrite(path.join(out, 'interno.css'), css);
+    for (const script of scripts) await atomicWrite(path.join(out, script), withVersions(await read(`apps/portfolio/src/interno/${script}`)));
+    for (const s of tabs) {
+      const values = { HEAD: head(s, scriptFor[s.plantilla]), TOP: top, CAPSULA: capsule(s), ACCESO: acceso, CIERRE: close(s), AST: asterisk,
+        SLUG: s.slug, NUM: s.num, AVANCES: avanceActs, PAGE_HEAD: s.slug === 'index' ? '' : pageHead(s), FLECHA: arrowRight,
+        PROXIMOS: proximos,
+        INCLUYE: (s.incluye || []).map(text => `<li>${escape(text)}</li>`).join(''),
+        NECESITAMOS: (s.necesitamos || []).map(text => `<li>${escape(text)}</li>`).join('') };
+      await atomicWrite(path.join(out, file(s)), fill(templates[s.plantilla], values));
+    }
+    // Alias en minúsculas: redirige con JS para conservar el # (una meta refresh perdería la clave).
+    for (const name of alias) {
+      if (name === ruta || !/^[a-z0-9-]+$/.test(name)) throw new Error(`Interno: alias no válido ${name}`);
+      // En un disco que no distingue mayúsculas (macOS) el alias ES la misma carpeta: ahí no hace falta
+      // y escribirlo pisaría las páginas reales. En GitHub Actions (Linux) sí se genera.
+      if (await mismaCarpeta(path.join(root, 'dist', name), out)) continue;
+      await mkdir(path.join(root, 'dist', name), { recursive: true });
+      for (const s of tabs) await atomicWrite(path.join(root, 'dist', name, file(s)), `<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex, nofollow, noarchive">
+<meta name="referrer" content="no-referrer">
+<title>Redirigiendo…</title>
+<script>location.replace('/${ruta}/${s.slug === 'index' ? '' : file(s)}' + location.hash);</script>
+</head>
+<body><p><a href="/${ruta}/${s.slug === 'index' ? '' : file(s)}">Continuar</a></p></body>
+</html>
+`);
+    }
+  }
+}
 
 export async function build() {
   written = new Set();
@@ -182,6 +345,7 @@ export async function build() {
   }
   // GitHub Pages serves 404.html for unknown paths; it stays out of the sitemap and the index.
   await atomicWrite(path.join(root, 'dist/404.html'), await render(await read('apps/portfolio/src/404.html'), '404.html', { indexable: false }));
+  await buildInterno();
   await atomicWrite(path.join(root, 'dist/robots.txt'), `User-agent: *\nAllow: /\n\nSitemap: ${new URL('sitemap.xml', content.url).href}\n`);
   await atomicWrite(path.join(root, 'dist/sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(url => `  <url><loc>${escape(url)}</loc></url>`).join('\n')}\n</urlset>\n`);
   await prune(path.join(root, 'dist'));
