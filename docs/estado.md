@@ -2,7 +2,19 @@
 
 **Publicado hasta `c4af12d`**, con push compartido y despliegue confirmado por Kevin. HTTPS forzado, Search Console verificado, sitemap correcto con nueve páginas descubiertas y prueba en vivo apta para indexación. Indexación efectiva y rendimiento orgánico aún sin confirmar. Guía actual: [continuidad](continuidad.md).
 
-## Storyboard y Producción del espacio privado (30 de diciembre de 2026) · local, sin publicar
+## Retomar aquí · espacio privado renovado y publicado (30 de diciembre de 2026)
+
+**En línea** desde `8360cef` (código) y con los datos cargados en la base el mismo día: 187 filas nuevas, 6 de contenido y 8 fechas actualizadas, 205 imágenes. No se borró nada y se conservó la única respuesta que alguien había editado.
+
+**Comprobado tras publicar:** GitHub Pages terminó bien y sirve los mismos archivos que el build; las seis páginas revisadas responden y no traen nombres; sin sesión, la base devuelve listas vacías; el ensayo de carga ya no encuentra nada por agregar.
+**Sin probar:** entrar en producción con la palabra clave después de la carga, escribir en la base real desde las páginas nuevas y un celular físico.
+
+**Al volver, en este orden**
+1. `npm run interno:novedades` (solo lee): deja en `private/interno/<ruta>/NOVEDADES.md` lo que respondieron, comentaron, marcaron o apagaron. Empezar por ahí.
+2. Para sumar contenido: editar los datos privados, `npm run respaldo` y `node scripts/interno-agregar.mjs --medios <carpetas>` (muestra el plan); solo con autorización, `--aplicar`. **Nunca** `interno:carga -- --reemplazar`: borra lo que hayan escrito.
+3. Pendiente de decisión: voz de la narración (si se hace, aplicar antes `supabase/migrations/20261230000000_audio_privado.sql` y agregar `.mp3` a `tipoDe` en `scripts/interno-nube.mjs`) y latido diario de Supabase.
+
+## Storyboard y Producción del espacio privado (30 de diciembre de 2026) · publicado en `8360cef`
 
 - **Storyboard** (05) y **Producción** (06) pasan a `activa`, con plantilla propia: `storyboard.html/.js` y `produccion.html/.js`. Comparten `fichas.js` (ver, editar en su lugar, comentar, firmar y deshacer) y los planos: lo que cambia en una página se ve en la otra.
 - Storyboard: curva de ritmo, un color de la paleta por escena, boceto con referencia, conexiones animadas entre escenas y modo proyección con la duración real (película y teaser vertical). Producción: línea de sol por día, tomas en orden con casilla «Grabado», plan de metraje, lugares, vestuario, equipo y calendario.
@@ -12,7 +24,7 @@
 - Validado: `npm run check`, capturas a 390 y 1440 px, editar, deshacer, comentar, mover, marcar y proyectar en `#local`, y fusión de dos ediciones sobre el mismo plano. Sin probar aún contra la base real.
 - La base se había pausado aunque el latido respondía bien cada 3 días; se restauró y se respaldó. Propuesta pendiente: latido diario.
 
-### Dos diseños, gota de pintura y respuestas en la web (30 de diciembre, cierre) · local, sin publicar
+### Dos diseños, gota de pintura y respuestas en la web (30 de diciembre, cierre) · publicado en `8360cef`
 
 - **Dos diseños:** Inicio, Brief y Color usan el original (`interno-origen.css`); de Referentes en adelante, el de la paleta elegida (`interno.css`). Lo compartido está en `interno-comun.css`. `data-tema` en `<body>`.
 - **Gota de pintura** (`pintura.js`): al cruzar de un diseño al otro, un shader WebGL2 cubre la página que se va y revela la que llega. Completa las dos primeras veces y corta después; con movimiento reducido no aparece; sin WebGL usa un círculo. Una clase en `<head>` evita el destello.
@@ -27,7 +39,7 @@
 - **Ojo:** `npm start` guarda el generador en memoria. Si cambia `scripts/build.mjs`, reiniciarlo; si no, reconstruye con la versión anterior.
 - Validado: `npm run check`; 390 y 1440 px sin desborde; transición en ambos sentidos y con «atrás»; responder, comentar, listo, apagar, grabar y etapas; ida y vuelta de datos y fusión de dos personas. Sin probar: base real, celular físico.
 
-### Rediseño, Referentes y Concepto (30 de diciembre, noche) · local, sin publicar
+### Rediseño, Referentes y Concepto (30 de diciembre, noche) · publicado en `8360cef`
 
 - **Armazón:** menú con nombres fijo arriba, índice dentro de la página (`indicePagina`), cabecera corta, inicio con «Ahora» y mapa por fases (`fase` en `interno.json`). Los colores salen de la paleta elegida; en Color, la elegida va primero.
 - **Referentes** (03, `referentes.js`): tablero por hojas con posición, tamaño y prioridad por pieza; arrastrar, teclado, subir, pegar imagen o link, notas y deshacer. En celular no se arrastra: se ordena con botones. Fila `ref:<id>`.
@@ -37,7 +49,7 @@
 - **Publicar:** el mismo orden de arriba, con `--medios storyboard,tablero,referentes`.
 - Validado: `npm run check`; 390 y 1440 px sin desborde de página; arrastrar, agrandar, deshacer, pegar, nota y cambio de imagen en `#local`. Sin probar contra la base real ni en un celular físico.
 
-## Retomar aquí · espacios privados de proyecto (11 de diciembre de 2026)
+## Antecedente · espacios privados de proyecto (11 de diciembre de 2026)
 
 **Entrada con palabra clave, publicada** en `4032e82` (11/12): link limpio `kevingarzon.com/<ruta>/` + palabra clave. Comprobado en producción: sin sesión solo se ve la entrada («Este espacio es privado», campo «Palabra clave» y Entrar); una palabra equivocada no entra; el alias en minúsculas redirige; `noindex` y fuera del sitemap y de robots.txt. La prueba con la palabra correcta en producción la hace Kevin. Pruebas contra la base real con una palabra temporal (luego reemplazada por la de Kevin): todas bien, incluido el bloqueo. Advisors de Security y Performance en cero. La primera publicación (`b955693`, con la clave en el link) quedó reemplazada: los links con `#k=` ya no abren.
 
