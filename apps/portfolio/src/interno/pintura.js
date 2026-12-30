@@ -50,8 +50,9 @@ function lienzo() {
   return n;
 }
 // Capas: [{ c:'#hex' | null (deja ver la página), d: segundos }]
-function derramar({ x, y, base, capas, gota = 0, v = 1.25 }) {
-  const n = lienzo(), W = innerWidth, H = innerHeight, dura = gota + capas.at(-1).d + v * 0.62;
+// `cubre`: avisa apenas la última capa tapa la pantalla (la pintura sigue moviéndose mientras llega la otra página).
+function derramar({ x, y, base, capas, gota = 0, v = 1.25, cubre = false }) {
+  const n = lienzo(), W = innerWidth, H = innerHeight, dura = gota + capas.at(-1).d + v * (cubre ? 1 : 0.62), avisa = cubre ? gota + capas.at(-1).d + v * 0.4 : dura;
   const gl = n.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
   const lista = ok => ({ n, fin: ok });
   if (!gl) return lista(circulo(n, { x, y, base, capas, gota, v }));
@@ -71,7 +72,7 @@ function derramar({ x, y, base, capas, gota = 0, v = 1.25 }) {
   pinta(0);
   return lista(new Promise(ok => {
     let t0 = 0, antes = 0, t = 0;
-    const paso = ahora => { if (!t0) { t0 = antes = ahora; } t += Math.min(0.05, (ahora - antes) / 1000); antes = ahora; pinta(t); if (t < dura) requestAnimationFrame(paso); else ok(); };
+    const paso = ahora => { if (!t0) { t0 = antes = ahora; } t += Math.min(0.05, (ahora - antes) / 1000); antes = ahora; pinta(t); if (t >= avisa) ok(); if (t < dura) requestAnimationFrame(paso); };
     requestAnimationFrame(paso);
     setTimeout(ok, dura * 2600 + 600); // equipo muy lento: no dejar a nadie esperando
   }));
@@ -86,14 +87,20 @@ function circulo(n, { x, y, base, capas, gota, v }) {
 
 const memoria = { get: () => { try { return JSON.parse(sessionStorage.getItem(LLAVE)); } catch { return null; } }, set: v => { try { sessionStorage.setItem(LLAVE, JSON.stringify(v)); return true; } catch { return false; } }, quita: () => { try { sessionStorage.removeItem(LLAVE); } catch { /* sin memoria */ } } };
 let yendo = false;
+// Trae la página que sigue con su estilo y sus módulos mientras cae la pintura (o desde que se acerca el cursor).
+const traidas = new Set();
+async function adelantar(url) {
+  const limpia = url.split('#')[0]; if (traidas.has(limpia)) return; traidas.add(limpia);
+  try { const html = await (await fetch(limpia)).text(); for (const [, u] of html.matchAll(/(?:href|src)="([\w-]+\.(?:css|js)\?v=\w+)"/g)) fetch(new URL(u, limpia)).catch(() => {}); } catch { traidas.delete(limpia); }
+}
 async function viajar(url, x, y, aPincel) {
   if (yendo) return; yendo = true;
   for (const d of document.querySelectorAll('dialog[open]')) d.close();
   let vez = 0; try { vez = Number(localStorage.getItem('interno.gotas')) || 0; localStorage.setItem('interno.gotas', vez + 1); } catch { /* sin memoria */ }
   // La primera vez se disfruta completa; después es más corta para no estorbar.
-  const corta = vez > 1, k = corta ? 0.62 : 1;
-  fetch(url.split('#')[0]).catch(() => {}); // que la página nueva ya esté lista al terminar
-  const { n, fin } = derramar(aPincel ? { x, y, gota: corta ? 0.22 : 0.5, v: 1.3 * k, capas: [{ c: C.rojo, d: 0 }, { c: C.sol, d: 0.2 * k }, { c: C.rosa, d: 0.4 * k }, { c: C.azul, d: 0.6 * k }] } : { x, y, v: 0.9, capas: [{ c: C.rosa, d: 0 }, { c: C.tinta, d: 0.14 }] });
+  const corta = vez > 0, k = corta ? 0.66 : 1;
+  adelantar(url);
+  const { n, fin } = derramar(aPincel ? { x, y, cubre: true, gota: corta ? 0.1 : 0.18, v: 0.8 * k, capas: [{ c: C.rojo, d: 0 }, { c: C.sol, d: 0.1 * k }, { c: C.rosa, d: 0.2 * k }, { c: C.azul, d: 0.3 * k }] } : { x, y, cubre: true, v: 0.62, capas: [{ c: C.rosa, d: 0 }, { c: C.tinta, d: 0.1 }] });
   document.body.append(n);
   await fin;
   memoria.set({ x: x / innerWidth, y: y / innerHeight, a: aPincel ? 'pincel' : 'origen', k, cuando: Date.now() });
@@ -102,6 +109,7 @@ async function viajar(url, x, y, aPincel) {
 export function vigilarPintura() {
   addEventListener('pageshow', e => { if (e.persisted) { yendo = false; memoria.quita(); document.documentElement.classList.remove('gota', 'gota-tinta'); for (const n of document.querySelectorAll('.gota-l')) n.remove(); } });
   if (RM) return;
+  document.addEventListener('pointerover', e => { const a = e.target.closest?.('.menu a[href],.ruta a[href],.pasos a[href]'); if (a && a.origin === location.origin && /\.html$/.test(a.pathname) && a.pathname !== location.pathname) adelantar(a.href); }, { passive: true });
   document.addEventListener('click', e => {
     const a = e.target.closest?.('a[href]');
     if (!a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.origin !== location.origin || !/\.html$|\/$/.test(a.pathname)) return;
@@ -119,9 +127,8 @@ export async function revelar() {
   memoria.quita();
   if (!html.classList.contains('gota') || !g) { html.classList.remove('gota', 'gota-tinta'); return; }
   const aPincel = g.a === 'pincel', k = g.k || 1;
-  await Promise.race([document.fonts?.ready, new Promise(r => setTimeout(r, 120))]);
-  const { n, fin } = derramar({ x: g.x * innerWidth, y: g.y * innerHeight, base: aPincel ? C.azul : C.tinta, v: aPincel ? 1.6 * k : 1,
-    capas: aPincel ? [{ c: C.menta, d: 0.05 }, { c: C.sol, d: 0.2 * k }, { c: C.rosa, d: 0.36 * k }, { c: null, d: 0.52 * k }] : [{ c: null, d: 0 }] });
+  const { n, fin } = derramar({ x: g.x * innerWidth, y: g.y * innerHeight, base: aPincel ? C.azul : C.tinta, v: aPincel ? 0.95 * k : 0.7,
+    capas: aPincel ? [{ c: C.menta, d: -0.07 }, { c: C.sol, d: 0.03 * k }, { c: C.rosa, d: 0.12 * k }, { c: null, d: 0.21 * k }] : [{ c: null, d: 0 }] });
   document.body.append(n);
   requestAnimationFrame(() => { html.classList.remove('gota', 'gota-tinta'); html.classList.add('llega'); });
   await fin; n.remove(); setTimeout(() => html.classList.remove('llega'), 1200);

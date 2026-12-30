@@ -6,9 +6,9 @@ import { TABLAS, llavesDe } from './filas.js';
 export const BUCKET = 'proyectos';
 const CON_FECHA = { contenido: 'actualizado', notas: 'actualizado', avances: 'actualizado', fechas: 'actualizado' };
 
-export function crearNube({ url, llave, clave }) {
+export function crearNube({ url, llave, clave, proyecto = null }) {
   const cabeceras = (extra = {}) => ({ apikey: llave, 'x-clave': clave, ...extra });
-  let pid = null;
+  let pid = proyecto;
   async function pedir(ruta, opciones = {}) {
     const r = await fetch(url + ruta, { ...opciones, headers: cabeceras(opciones.headers), cache: 'no-store' });
     if (!r.ok) { const e = new Error(`http-${r.status}`); e.status = r.status; e.detalle = await r.text().catch(() => ''); throw e; }

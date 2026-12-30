@@ -99,6 +99,9 @@ async function buildInterno() {
   for (const script of scripts) versions[script] = hash(await read(`apps/portfolio/src/interno/${script}`));
   // Los módulos se importan entre sí con la versión en la URL, para que la caché no mezcle versiones.
   const withVersions = text => text.replace(/(['"])\.\/([\w-]+\.js)\1/g, (match, quote, name) => versions[name] ? `${quote}./${name}?v=${versions[name]}${quote}` : match);
+  // Todos los módulos de una página se piden de una vez, no uno detrás de otro.
+  const fuentesJs = Object.fromEntries(await Promise.all(scripts.map(async s => [s, await read(`apps/portfolio/src/interno/${s}`)])));
+  const dependencias = (s, vistos = new Set()) => { for (const [, x] of fuentesJs[s].matchAll(/['"]\.\/([\w-]+\.js)['"]/g)) if (versions[x] && !vistos.has(x)) { vistos.add(x); dependencias(x, vistos); } return vistos; };
   const file = item => `${item.slug}.html`;
   const head = (item, script) => `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -109,8 +112,9 @@ async function buildInterno() {
 ${nube.url ? `<meta name="interno-nube" content="${escape(nube.url)}">
 <meta name="interno-llave" content="${escape(nube.llave)}">
 ` : ''}<link rel="stylesheet" href="${deOrigen(item.slug) ? 'origen' : 'interno'}.css?v=${versions[deOrigen(item.slug) ? 'origen.css' : 'interno.css']}">
-<script>addEventListener('pagereveal',function(e){if(e.viewTransition&&document.documentElement.classList.contains('gota')){e.viewTransition.ready.catch(function(){});e.viewTransition.skipTransition()}});try{var g=JSON.parse(sessionStorage.getItem('interno.gota'));if(g&&Date.now()-g.cuando<15000){var h=document.documentElement;h.classList.add('gota');if(g.a!=='pincel')h.classList.add('gota-tinta');setTimeout(function(){h.classList.remove('gota','gota-tinta')},6000)}}catch(e){}</script>
+<script>addEventListener('pagereveal',function(e){if(e.viewTransition&&document.documentElement.classList.contains('gota')){e.viewTransition.ready.catch(function(){});e.viewTransition.skipTransition()}});try{var g=JSON.parse(sessionStorage.getItem('interno.gota'));if(g&&Date.now()-g.cuando<15000){var h=document.documentElement;h.classList.add('gota');if(g.a!=='pincel')h.classList.add('gota-tinta');setTimeout(function(){h.classList.remove('gota','gota-tinta')},3500)}}catch(e){}</script>
 <link rel="icon" type="image/png" href="../assets/favicon.png">
+${[...dependencias(script)].map(x => `<link rel="modulepreload" href="${x}?v=${versions[x]}">`).join('\n')}
 <script type="module" src="${script}?v=${versions[script]}"></script>`;
   // Menú del proyecto: siempre visible y con nombres. Las que vienen se despliegan aparte.
   const espera = tabs.filter(s => !s.activa);
@@ -146,7 +150,10 @@ ${nube.url ? `<meta name="interno-nube" content="${escape(nube.url)}">
    <p class="entrar-msg" data-entrar-msg role="alert"></p>
   </form>
  </section>
- <noscript><section class="access"><p class="access-title">Este espacio necesita JavaScript.</p><p class="access-text">Actívalo para ver los datos del proyecto.</p></section></noscript>`;
+ <noscript><style>.carga{display:none}</style><section class="access"><p class="access-title">Este espacio necesita JavaScript.</p><p class="access-text">Actívalo para ver los datos del proyecto.</p></section></noscript>`;
+  // Lo que se ve mientras llegan los datos: la forma de cada sección, armándose.
+  const armando = { index: 'Trayendo las fotos y las fechas…', brief: 'Trayendo sus respuestas…', color: 'Preparando las paletas…', referentes: 'Colgando los referentes…', concepto: 'Abriendo la historia…', storyboard: 'Armando las escenas…', produccion: 'Montando el set de rodaje…', ilustracion: 'Mezclando los colores…' };
+  const carga = s => `<section class="carga" data-carga role="status"><p class="carga-t"><span class="carga-p" aria-hidden="true"><i></i><i></i><i></i></span><span data-carga-t>${armando[s.slug] || 'Cargando…'}</span></p><div class="carga-g" aria-hidden="true">${'<i></i>'.repeat(8)}</div></section>`;
   // Final de cada página: a dónde seguir y dónde están los datos.
   const close = s => {
     const visibles = tabs.filter(x => x.activa || x === s), k = visibles.indexOf(s), antes = visibles[k - 1], sigue = visibles[k + 1];
@@ -193,7 +200,7 @@ ${nube.url ? `<meta name="interno-nube" content="${escape(nube.url)}">
     for (const [nombre, css] of Object.entries(estilos)) await atomicWrite(path.join(out, nombre), css);
     for (const script of scripts) await atomicWrite(path.join(out, script), withVersions(await read(`apps/portfolio/src/interno/${script}`)));
     for (const s of tabs) {
-      const values = { HEAD: head(s, scriptFor[s.plantilla]), TOP: '', CAPSULA: capsule(s), ACCESO: acceso, CIERRE: close(s), AST: asterisk, TEMA: deOrigen(s.slug) ? 'origen' : 'pincel',
+      const values = { HEAD: head(s, scriptFor[s.plantilla]), TOP: '', CAPSULA: capsule(s), ACCESO: acceso, CARGA: carga(s), CIERRE: close(s), AST: asterisk, TEMA: deOrigen(s.slug) ? 'origen' : 'pincel',
         SLUG: s.slug, NUM: s.num, MAPA: `<ol class="ruta">${mapa}</ol>`, PAGE_HEAD: s.slug === 'index' ? '' : pageHead(s), FLECHA: arrowRight,
         INCLUYE: (s.incluye || []).map(text => `<li>${escape(text)}</li>`).join(''),
         NECESITAMOS: (s.necesitamos || []).map(text => `<li>${escape(text)}</li>`).join('') };

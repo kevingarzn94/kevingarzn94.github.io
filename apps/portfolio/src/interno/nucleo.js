@@ -92,6 +92,9 @@ const semillaKey = `interno.semilla.${ruta}`;
 const respaldoKey = enNube ? `interno.nube.respaldo.${ruta}` : `interno.respaldo.${ruta}`;
 // Lo último que se sincronizó con la base (para fusionar sin pérdidas lo que cambió mientras tanto).
 const remotoKey = `interno.nube.base.${ruta}`;
+// Para abrir al instante: las direcciones firmadas de las imágenes (sirven 4 horas) y la versión original.
+const mediosKey = `interno.nube.medios.${ruta}`;
+const originalKey = `interno.nube.original.${ruta}`;
 const meta = nombre => document.querySelector(`meta[name="${nombre}"]`)?.content || '';
 const nubeConfig = { url: meta('interno-nube'), llave: meta('interno-llave') };
 let nube = null;
@@ -161,18 +164,31 @@ function enSitio(destino, origen) {
   }
 }
 let medios = new Map();
+let mediosVencen = 0;
+let alInstante = false;
 const separar = filas => {
   const sistema = filas.contenido.filter(f => f.seccion === 'sistema');
   return { filas: { ...filas, contenido: filas.contenido.filter(f => f.seccion !== 'sistema') }, original: sistema.find(f => f.clave === 'original')?.valor || null };
 };
 async function cargarNube() {
-  nube = crearNube({ ...nubeConfig, clave: sesion.token });
   const copia = leerJSON(store.get(docKey));
   const anterior = leerJSON(store.get(remotoKey));
+  // Si este navegador ya abrió el espacio hace poco, se muestra lo que tiene y se pone al día por detrás (iniciar llama
+  // a sincronizar, que valida la sesión y fusiona igual que esta carga). Así pasar de una sección a otra no espera.
+  const visto = leerJSON(store.get(mediosKey)), semillaVista = leerJSON(store.get(originalKey));
+  if (copia && anterior && semillaVista && visto?.pid && visto.vencen - Date.now() > 45 * 60000) {
+    nube = crearNube({ ...nubeConfig, clave: sesion.token, proyecto: visto.pid });
+    medios = new Map(visto.mapa); mediosVencen = visto.vencen;
+    base = semillaVista; remoto = anterior; alInstante = true;
+    return copia;
+  }
+  nube = crearNube({ ...nubeConfig, clave: sesion.token });
   try {
-    if (!await nube.proyecto()) throw new Error('sesion-invalida');
-    const { filas, original: semilla } = separar(await nube.leer());
+    const [proyecto, leidas] = await Promise.all([nube.proyecto(), nube.leer()]);
+    if (!proyecto) throw new Error('sesion-invalida');
+    const { filas, original: semilla } = separar(leidas);
     base = semilla;
+    store.set(originalKey, JSON.stringify(base));
     remoto = filasADoc(filas);
     let actual = structuredClone(remoto);
     if (copia) {
@@ -204,8 +220,19 @@ function anotarConflictos(destino, copia, conflictos) {
   destino.conflictos = [...(copia?.conflictos || []), ...conflictos.map(c => ({ ...c, cuando: ahora() }))];
   setTimeout(() => toast(`${conflictos.length} ${conflictos.length === 1 ? 'dato cambió' : 'datos cambiaron'} también en otro lado: se conservaron las dos versiones (abajo, en «Datos»)`), 700);
 }
+// Se firman solo las que faltan: con la misma dirección, el navegador reutiliza las imágenes que ya bajó.
 async function firmarMedios(d) {
-  try { medios = await nube.firmar([...new Set([...rutasMedia(d), ...rutasMedia(base || {})])]); } catch { /* las imágenes esperan a la conexión */ }
+  try {
+    const visto = leerJSON(store.get(mediosKey));
+    if (!medios.size && visto?.pid === nube.pid) { medios = new Map(visto.mapa); mediosVencen = visto.vencen; }
+    const vigentes = mediosVencen - Date.now() > 45 * 60000;
+    const faltan = [...new Set([...rutasMedia(d), ...rutasMedia(base || {})])].filter(r => !vigentes || !medios.has(r));
+    if (!faltan.length) return;
+    const pedido = Date.now(), nuevas = await nube.firmar(faltan);
+    medios = vigentes ? new Map([...medios, ...nuevas]) : nuevas;
+    if (!vigentes) mediosVencen = pedido + 4 * 3600000;
+    store.set(mediosKey, JSON.stringify({ pid: nube.pid, vencen: mediosVencen, mapa: [...medios] }));
+  } catch { /* las imágenes esperan a la conexión */ }
 }
 // Ruta de una foto o referente («media/…»): tal cual en local; URL firmada que caduca en la nube.
 export const fuente = src => !enNube || !/^media\//.test(src || '') ? src : (medios.get(src) || '');
@@ -221,17 +248,21 @@ export function sincronizar() {
       const { filas, original: semilla } = separar(await nube.leer());
       // Sin la fila del original, la base no reconoce la sesión (las tablas llegan vacías): no se toca nada.
       if (!semilla) { if (!await nube.proyecto()) { sesionCaida(); return; } }
-      else base = semilla;
-      const nuevo = filasADoc(filas);
-      const { doc: fusion, conflictos } = fusionar(remoto || nuevo, sinLocal(doc), nuevo);
+      else { base = semilla; store.set(originalKey, JSON.stringify(base)); }
+      const nuevo = filasADoc(filas), alEmpezar = sinLocal(doc);
+      const { doc: subido, conflictos } = fusionar(remoto || nuevo, alEmpezar, nuevo);
+      let fusion = subido;
       if (doc.conflictos) fusion.conflictos = doc.conflictos;
       anotarConflictos(fusion, doc, conflictos);
       const cambios = diferencias(nuevo, fusion, canon);
       if (Object.keys(cambios).length) { estadoGuardado('sincronizando…'); await nube.aplicar(cambios); }
+      // Lo que alguien cambió aquí mientras se subía se conserva, y sale en la próxima sincronización.
+      const enLaBase = sinLocal(fusion);
+      if (canon(sinLocal(doc)) !== canon(alEmpezar)) { fusion = fusionar(alEmpezar, sinLocal(doc), enLaBase).doc; if (doc.conflictos) fusion.conflictos = doc.conflictos; }
       if (doc.actualizado) fusion.actualizado = doc.actualizado;
       const cambioAjeno = conflictos.length > 0 || canon(sinLocal(fusion)) !== canon(sinLocal(doc));
       if (cambioAjeno) enSitio(doc, fusion);
-      remoto = sinLocal(fusion);
+      remoto = enLaBase;
       store.set(remotoKey, JSON.stringify(remoto));
       store.set(docKey, JSON.stringify(doc));
       if (!enLinea) toast('Conexión de vuelta: todo sincronizado');
@@ -253,7 +284,7 @@ export function sincronizar() {
 // La sesión dejó de valer a mitad de uso: los cambios se quedan en este navegador y se pide la palabra.
 // Al volver a entrar, la carga fusiona esta copia con la base (nada se pierde).
 function sesionCaida() {
-  store.remove(sesionKey);
+  store.remove(sesionKey); store.remove(mediosKey);
   nube = null;
   estadoGuardado('sesión cerrada · cambios guardados en este navegador');
   mostrarAcceso('sesion-invalida');
@@ -267,7 +298,7 @@ async function salir() {
     const token = sesion?.token;
     if (token) await fetch(`${nubeConfig.url}/rest/v1/rpc/salir`, { method: 'POST', headers: { apikey: nubeConfig.llave, 'x-clave': token, 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
   }
-  for (const k of [sesionKey, docKey, remotoKey, respaldoKey, `interno.nube.imagenes.${ruta}`]) store.remove(k);
+  for (const k of [sesionKey, docKey, remotoKey, mediosKey, originalKey, respaldoKey, `interno.nube.imagenes.${ruta}`]) store.remove(k);
   try { indexedDB.deleteDatabase(`interno-imagenes-${ruta}`); } catch { /* nada que borrar */ }
   location.replace(location.pathname);
 }
@@ -279,7 +310,7 @@ function vigilarNube() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pronto(); });
   document.addEventListener('focusout', () => setTimeout(() => { if (repintarPendiente && !editandoAlgo()) { repintarPendiente = false; for (const fn of repintores) fn(doc); } }, 50));
   setInterval(() => { if (!document.hidden) sincronizar(); }, 30000);
-  setInterval(() => firmarMedios(doc), 3 * 3600 * 1000);
+  setInterval(() => firmarMedios(doc), 15 * 60000);
 }
 const repintores = [];
 export const alCambiar = fn => repintores.push(fn);
@@ -635,8 +666,13 @@ function indicePagina() {
 
 // ── Arranque común ───────────────────────────────────────────────────────
 // Cada página pasa su función de pintado; se vuelve a llamar con cada cambio (editar, elegir persona).
+// Las imágenes que aún bajan muestran un velo suave en su lugar (interno-comun.css).
+for (const tipo of ['load', 'error']) document.addEventListener(tipo, e => { if (e.target.tagName === 'IMG') e.target.dataset.ok = ''; }, true);
+// Mientras llegan los datos, la página muestra su forma y qué está haciendo (viene en el HTML, no espera a nada).
+function terminarCarga() { $('[data-carga]')?.remove(); delete document.body.dataset.cargando; }
 export async function iniciar(pintarPagina) {
   vigilarPintura();
+  const aviso = $('[data-carga-t]'), tardanza = [setTimeout(() => { if (aviso) aviso.textContent = 'Está tardando un poco más de lo normal. Ya casi…'; }, 6000), setTimeout(() => { if (aviso) aviso.textContent = 'La conexión está muy lenta. Revisen el internet y recarguen la página.'; }, 25000)];
   const menu = $('[data-capsula]'), mas = $('[data-mas]');
   const actual = $('a.on', menu || document);
   if (menu && actual) menu.firstElementChild.scrollLeft = actual.offsetLeft - 24;
@@ -644,15 +680,24 @@ export async function iniciar(pintarPagina) {
     document.addEventListener('click', e => { if (mas.open && !mas.contains(e.target)) mas.open = false; });
     mas.addEventListener('keydown', e => { if (e.key === 'Escape') { mas.open = false; $('summary', mas).focus(); } });
   }
+  // La pintura no espera a la base: si los datos no están ya, se abre sobre la página armándose.
+  let destapa = null;
+  const destapar = () => destapa ||= revelar();
+  const reloj = setTimeout(destapar, 0);
   try {
     doc = await cargar();
   } catch (error) {
+    tardanza.forEach(clearTimeout); terminarCarga();
     mostrarAcceso(error.message);
     animar();
     pintarPagina?.(null);
-    revelar();
+    destapar();
     return;
   }
+  clearTimeout(reloj); tardanza.forEach(clearTimeout);
+  const esperaba = Boolean(destapa);
+  if (esperaba) await destapa; // pintar todo a mitad de la animación la haría saltar
+  terminarCarga();
   const p = doc.proyecto || {};
   const [uno, dos] = p.pareja || [];
   if (uno && dos) document.title = document.title.replace('Espacio de proyecto', `${uno} & ${dos}`);
@@ -674,7 +719,8 @@ export async function iniciar(pintarPagina) {
   animar();
   indicePagina();
   import('./charla.js').then(m => m.prepararCharla(doc));
-  revelar();
+  if (esperaba && !RM && document.body.dataset.tema === 'pincel') for (const bloque of $$('[data-requiere-datos]')) bloque.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380, easing: 'ease-out' });
+  await destapar();
   vigilarNube();
-  if (nube && !enLinea) sincronizar();
+  if (nube && (!enLinea || alInstante)) sincronizar();
 }
