@@ -13,6 +13,7 @@
     "check": "node scripts/check.mjs",
     "respaldo": "node scripts/interno-respaldo.mjs",
     "interno:carga": "node scripts/interno-carga.mjs",
+    "interno:novedades": "node scripts/interno-novedades.mjs",
     "interno:seguridad": "node scripts/interno-seguridad.mjs",
     "interno:rotar-clave": "node scripts/interno-rotar-clave.mjs"
   }

@@ -2,6 +2,41 @@
 
 Documento de inicio para futuras sesiones sin acceso al chat original. Complementa AGENTS.md. Resume la historia del repositorio y las confirmaciones de Kevin; no es una nueva auditoría en vivo de servicios externos. El código y Git deben contrastarse al retomar.
 
+## Storyboard y Producción del espacio privado (30 de diciembre de 2026) · local, sin publicar
+
+- **Storyboard** (05) y **Producción** (06) pasan a `activa`, con plantilla propia: `storyboard.html/.js` y `produccion.html/.js`. Comparten `fichas.js` (ver, editar en su lugar, comentar, firmar y deshacer) y los planos: lo que cambia en una página se ve en la otra.
+- Storyboard: curva de ritmo, un color de la paleta por escena, boceto con referencia, conexiones animadas entre escenas y modo proyección con la duración real (película y teaser vertical). Producción: línea de sol por día, tomas en orden con casilla «Grabado», plan de metraje, lugares, vestuario, equipo y calendario.
+- Datos: `doc.storyboard` y `doc.produccion`. En la base, una fila por escena (`escena:<id>`) y por jornada (`jornada:<id>`), ver `filas.js`. El historial va dentro de cada ficha (`hist`, últimos 12).
+- **`scripts/interno-agregar.mjs`** suma datos e imágenes a un espacio en uso: muestra el plan y solo escribe con `--aplicar`. No borra, y conserva toda fila que alguien haya editado.
+- Orden para publicar, con autorización: commit y push → `npm run respaldo` → `node scripts/interno-agregar.mjs --medios storyboard --aplicar`. Primero el código: sin él, la versión publicada no sabe leer las filas nuevas.
+- Validado: `npm run check`, capturas a 390 y 1440 px, editar, deshacer, comentar, mover, marcar y proyectar en `#local`, y fusión de dos ediciones sobre el mismo plano. Sin probar aún contra la base real.
+- La base se había pausado aunque el latido respondía bien cada 3 días; se restauró y se respaldó. Propuesta pendiente: latido diario.
+
+### Dos diseños, gota de pintura y respuestas en la web (30 de diciembre, cierre) · local, sin publicar
+
+- **Dos diseños:** Inicio, Brief y Color usan el original (`interno-origen.css`); de Referentes en adelante, el de la paleta elegida (`interno.css`). Lo compartido está en `interno-comun.css`. `data-tema` en `<body>`.
+- **Gota de pintura** (`pintura.js`): al cruzar de un diseño al otro, un shader WebGL2 cubre la página que se va y revela la que llega. Completa las dos primeras veces y corta después; con movimiento reducido no aparece; sin WebGL usa un círculo. Una clase en `<head>` evita el destello.
+- **Navegación:** secciones siempre abajo (en celular se deslizan y «Todas» abre el listado). Novedades y persona, arriba.
+- **Burbuja de chat** (`charla.js`): preguntas abiertas (`doc.preguntas.lista`, fila `pregunta:<id>`) que se responden ahí mismo con opciones, texto, hora o imágenes, y «Novedades» con todo lo que cada persona hizo (`novedades.js`, módulo puro).
+- **Listo y apagar** en las fichas (`estado: true`): lo apagado no se borra, deja de contar en duración, proyección y producción; en el tablero pasa al «Cajón».
+- **Producción** se rehízo: resumen en tarjetas, siete vistas y modo rodaje plano por plano. **Ilustración** ya tiene página: etapas y versiones por pieza. **Concepto** tiene modo cuento a pantalla completa; ya no usa la voz del navegador y suena una narración si el capítulo tiene `voz`.
+- **Para retomar con lo que escribieron:** `npm run interno:novedades` (solo lee) deja `private/interno/<ruta>/NOVEDADES.md`.
+- **Audio:** `supabase/migrations/20261230000000_audio_privado.sql` permite mp3 en el bucket. No está aplicada; solo hace falta si se usa narración.
+- **Publicar:** mismo orden de arriba, con `--medios storyboard,tablero,referentes`.
+- **Ajuste de diseño (30 de diciembre, último):** las pestañas de carpeta quedan solo en Referentes. Storyboard usa un rollo de escenas con imágenes, un pulso con cabezal y una mesa que se tiñe con el color de la escena (`banar`). Ilustración usa paleta, carteles por pieza y un caballete con sus etapas. En Producción, los planos van agrupados por escena y la ficha del plano (`verToma`, clases `.to-*`) se rehízo. «Grabado» se marca desde la miniatura (`.mp-ok`) y desde la ficha; en Storyboard, el mismo gesto marca «listo». Probado en `#local` a 390 y 1440 px, y Storyboard con movimiento reducido.
+- **Ojo:** `npm start` guarda el generador en memoria. Si cambia `scripts/build.mjs`, reiniciarlo; si no, reconstruye con la versión anterior.
+- Validado: `npm run check`; 390 y 1440 px sin desborde; transición en ambos sentidos y con «atrás»; responder, comentar, listo, apagar, grabar y etapas; ida y vuelta de datos y fusión de dos personas. Sin probar: base real, celular físico.
+
+### Rediseño, Referentes y Concepto (30 de diciembre, noche) · local, sin publicar
+
+- **Armazón:** menú con nombres fijo arriba, índice dentro de la página (`indicePagina`), cabecera corta, inicio con «Ahora» y mapa por fases (`fase` en `interno.json`). Los colores salen de la paleta elegida; en Color, la elegida va primero.
+- **Referentes** (03, `referentes.js`): tablero por hojas con posición, tamaño y prioridad por pieza; arrastrar, teclado, subir, pegar imagen o link, notas y deshacer. En celular no se arrastra: se ordena con botones. Fila `ref:<id>`.
+- **Concepto** (04, `concepto.js`): capítulos con texto largo, trazo SVG animado (solo geometría validada), canción y lectura con la voz del navegador. Fila `capitulo:<id>`.
+- **Storyboard:** se reescribió como mesa de montaje, una escena a la vez. Cada plano acepta una imagen propia (`propia`). Reemplaza la descripción anterior de esta sección.
+- **Música** (`musica.js`): reproductor de YouTube en iframe, controlado por `postMessage` para no ejecutar código de terceros donde vive la sesión. Enlace entre canciones probado en Chrome real.
+- **Publicar:** el mismo orden de arriba, con `--medios storyboard,tablero,referentes`.
+- Validado: `npm run check`; 390 y 1440 px sin desborde de página; arrastrar, agrandar, deshacer, pegar, nota y cambio de imagen en `#local`. Sin probar contra la base real ni en un celular físico.
+
 ## Retomar aquí · espacios privados de proyecto (11 de diciembre de 2026)
 
 **Entrada con palabra clave, publicada** en `4032e82` (11/12): link limpio `kevingarzon.com/<ruta>/` + palabra clave. Comprobado en producción: sin sesión solo se ve la entrada («Este espacio es privado», campo «Palabra clave» y Entrar); una palabra equivocada no entra; el alias en minúsculas redirige; `noindex` y fuera del sitemap y de robots.txt. La prueba con la palabra correcta en producción la hace Kevin. Pruebas contra la base real con una palabra temporal (luego reemplazada por la de Kevin): todas bien, incluido el bloqueo. Advisors de Security y Performance en cero. La primera publicación (`b955693`, con la clave en el link) quedó reemplazada: los links con `#k=` ya no abren.
@@ -24,7 +59,7 @@ Documento de inicio para futuras sesiones sin acceso al chat original. Complemen
 - Palabra clave: solo en `nube.json`. La fija o cambia Kevin con `npm run interno:rotar-clave` en su terminal (la pide dos veces sin mostrarla y exige 8 letras). Se compara normalizada: minúsculas, sin tildes, sin espacios, guiones ni puntos. En la base queda solo un hash lento con sal. Cambiarla cierra todas las sesiones. Rotar la secreta: panel de Supabase → Settings → API Keys (crear una nueva, pegarla en `.env`, borrar la vieja).
 
 **Activar una sección**
-1. Hoy solo Brief y Color tienen página completa. Para otra, primero construir su página (`apps/portfolio/src/interno/<slug>.html` y `.js`, como Color) y su parte del documento.
+1. Hoy tienen página completa Brief, Color, Referentes, Concepto, Storyboard y Producción. Para otra, primero construir su página (`apps/portfolio/src/interno/<slug>.html` y `.js`, como Color) y su parte del documento.
 2. Cambiar su `estado` a `activa` en `interno.json` (`oculta` la saca del sitio).
 3. **Con la pareja ya usando el espacio, no correr `npm run interno:carga -- --reemplazar`: borra lo que hayan escrito.** Los datos nuevos de una sección se agregan sin tocar los existentes (hacer antes `npm run respaldo`).
 4. `npm run check`, `npm run build`, capturas, `npm run interno:seguridad` y publicar solo con autorización de Kevin.

@@ -1,6 +1,8 @@
-// Inicio del espacio de proyecto: la portada del cuestionario (nombres, abanico de polaroids, datos),
-// los avances con su porcentaje, la cuenta regresiva, el calendario y lo que sigue.
-import { fuente, $, $$, el, RM, dias, hoyISO, fechaLarga, general, contar, dividir, iniciar } from './nucleo.js';
+// Inicio: la portada de siempre (nombres y abanico de fotos), lo que se necesita ahora, el camino del proyecto y las
+// fechas. Desde Referentes en adelante el espacio cambia de diseño; aquí las filas ya lo anuncian con sus colores.
+import { fuente, $, $$, el, RM, dias, hoyISO, fechaLarga, cuandoCorto, general, pctDe, contar, dividir, iniciar } from './nucleo.js';
+import { abrir, faltan, alIr } from './charla.js';
+import { novedades } from './novedades.js';
 
 // El último marco va por encima de su vecino: ahí va la foto de la pedida, que no debe quedar tapada.
 const FAN = [{ i: -2, a: 2, z: 8 }, { i: -1, a: 0.6, z: 9 }, { i: 0, a: 0, z: 11 }, { i: 1, a: 0.6, z: 9 }, { i: 2, a: 2, z: 10 }];
@@ -47,20 +49,22 @@ const origen = valor => origenes[valor] ? el('span', { class: 'origin', 'data-or
 const itemLista = item => el('li', { class: item.hecho ? 'is-done' : 'is-open' }, ...marca(item.hecho), el('span', { class: 'item-text' }, item.texto, item.origen ? ' ' : null, origen(item.origen)));
 
 let primeraVez = true;
+const horaDe = d => { const v = (d.preguntas?.lista || []).find(q => q.tipo === 'hora' && q.dato === 'ceremonia')?.resp?.valor, m = /^(\d\d):(\d\d)$/.exec(v || ''); return m ? `${Number(m[1]) % 12 || 12}:${m[2]} ${Number(m[1]) < 12 ? 'a. m.' : 'p. m.'}` : null; };
+alIr(clave => { if (clave.startsWith('pregunta:')) abrir('responder', clave.slice(9)); });
 function pintarPortada(doc) {
   const p = doc.proyecto || {};
+  if (p.lema) $('[data-campo="lema"]').textContent = p.lema;
   const [uno, dos] = p.pareja || [];
   if (uno && dos && primeraVez) {
     h1.replaceChildren(`${uno} `, el('em', { text: '&' }), ` ${dos}`);
     dividir(h1);
     h1.querySelectorAll('.w').forEach((w, i) => w.style.setProperty('--d', String(i * 2 + 2)));
   }
-  if (p.lema) $('[data-campo="lema"]').textContent = p.lema;
   const boda = p.boda || {};
   const hechos = {
     fecha: boda.fecha ? [fechaLarga(boda.fecha), boda.estado && boda.estado !== 'Confirmada' ? el('small', { text: boda.estado.toLowerCase() }) : null] : null,
     lugar: boda.lugar ? [boda.lugar] : null,
-    ceremonia: boda.ceremonia ? [boda.ceremonia] : null,
+    ceremonia: (r => r ? [r] : null)(horaDe(doc) || boda.ceremonia),
     invitados: boda.invitados ? [`~${boda.invitados} personas`] : null
   };
   for (const dd of $$('[data-f]')) {
@@ -71,39 +75,42 @@ function pintarPortada(doc) {
   if (primeraVez) pintarAbanico(doc.hero?.fotos);
 }
 
+// Miniatura de cada parada del mapa, con lo que ya hay adentro.
+function vista(slug, d) {
+  const foto = src => src && fuente(src) ? el('img', { src: fuente(src), alt: '', loading: 'lazy', decoding: 'async' }) : null;
+  const pal = d.color?.paletas?.find(p => p.id === d.color.elegida?.id) || d.color?.paletas?.[0];
+  if (slug === 'color') return (pal?.colores || []).map(c => el('i', { style: { background: /^#[0-9a-f]{6}$/i.test(c.hex) ? c.hex : 'transparent' } }));
+  if (slug === 'brief') return [foto(d.hero?.fotos?.[1]?.src)];
+  if (slug === 'referentes') return (d.referentes?.piezas || []).filter(p => p.prio && p.src).slice(0, 3).map(p => foto(p.src));
+  if (slug === 'concepto') return [el('span', { class: 'vista-frase', text: d.concepto?.frase || '' })];
+  const planos = (d.storyboard?.escenas || []).flatMap(e => e.planos || []);
+  if (slug === 'storyboard') return [foto((planos.find(p => p.id === d.storyboard?.portada) || planos[0])?.boceto)];
+  if (slug === 'ilustracion') return [foto((d.referentes?.piezas || []).find(p => p.hoja === 'ilustracion' && p.src)?.src)];
+  if (slug === 'produccion') return [foto(planos.find(p => p.id === d.produccion?.portada)?.boceto)];
+  return [];
+}
 function pintarDebajo(doc) {
-  const pct = general();
-  const caja = $('[data-general]');
-  caja.hidden = false;
-  const numero = $('[data-general-pct]');
-  if (primeraVez) contar(numero, pct); else numero.textContent = String(pct);
-
-  // Cuenta regresiva: el siguiente hito todavía por venir (no el de hoy) y la boda.
-  const fechas = (doc.fechas || []).filter(f => f.fecha);
-  const hoy = hoyISO();
+  const g = $('[data-general]'), pct = general();
+  g.hidden = false; g.replaceChildren(el('b', { text: `${pct} %` }), ' del proceso');
+  const fechas = (doc.fechas || []).filter(f => f.fecha), hoy = hoyISO(), boda = doc.proyecto?.boda;
   const siguiente = fechas.filter(f => !f.boda && f.fecha > hoy).sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
-  const boda = doc.proyecto?.boda;
+  // Lo que se necesita ahora: la próxima pregunta, y lo último que pasó.
+  const qs = faltan(doc), todas = (doc.preguntas?.lista || []).filter(q => !q.apagado).length, nov = novedades(doc).slice(0, 3);
+  $('[data-lista="ahora"]').replaceChildren(
+    el('article', { class: 'ah ah-p' }, el('p', { class: 'ah-t' }, el('b', { text: String(qs.length) }), qs.length === 1 ? ' pregunta abierta' : ' preguntas abiertas', el('span', { class: 'pan-barra' }, el('i', { style: { width: `${todas ? (todas - qs.length) / todas * 100 : 0}%` } }))),
+      qs[0] ? el('h3', { text: qs[0].titulo }) : el('h3', { text: 'Todo respondido. Gracias.' }), el('button', { type: 'button', class: 'btn solid', text: qs[0] ? 'Responder' : 'Ver las respuestas', onclick: () => abrir('responder', qs[0]?.id) })),
+    el('article', { class: 'ah' }, el('p', { class: 'ah-t', text: 'Lo último' }), nov.length ? el('ul', {}, ...nov.map(n => el('li', {}, el('b', { text: n.por }), ` ${n.que} `, el('em', { text: n.titulo }), el('small', { text: cuandoCorto(n.cuando) })))) : el('p', { text: 'Aquí se ve lo que cada uno responda, cambie o comente.' }), el('button', { type: 'button', class: 'btn', text: 'Ver novedades', onclick: () => abrir('novedades') })));
+  for (const c of $$('[data-vista]')) c.replaceChildren(...vista(c.dataset.vista, doc).filter(Boolean));
+  for (const c of $$('[data-parada]')) { const p = pctDe(c.dataset.parada); c.textContent = p >= 100 ? '✓ Listo' : p ? `${p} %` : 'Para revisar'; }
+  for (const f of $$('[data-fecha-seccion]')) { const p = doc.secciones?.[f.dataset.fechaSeccion] || {}; f.textContent = p.fecha || 'Fecha por definir'; }
   const contadores = [];
-  if (siguiente) contadores.push([`Siguiente hito · ${siguiente.corto || siguiente.que}`, dias(siguiente.fecha), siguiente.cuando || fechaLarga(siguiente.fecha)]);
+  if (siguiente) contadores.push([siguiente.corto || siguiente.que, dias(siguiente.fecha), siguiente.cuando || fechaLarga(siguiente.fecha)]);
   if (boda?.fecha && dias(boda.fecha) >= 0) contadores.push(['La boda', dias(boda.fecha), fechaLarga(boda.fecha)]);
   const lista = $('[data-lista="contadores"]');
-  lista.replaceChildren(...contadores.map(([que, n, cuando]) => el('div', {},
-    el('dt', { text: que }),
-    el('dd', {}, el('b', { 'data-cuenta': String(n), text: String(n) }, el('em', { text: '.' })), el('span', { text: `${n === 1 ? 'día' : 'días'} · ${cuando}` })))));
+  lista.replaceChildren(...contadores.map(([que, n, cuando]) => el('div', {}, el('dt', { text: que }), el('dd', {}, el('b', { 'data-cuenta': String(n), text: String(n) }, el('em', { text: '.' })), el('span', { text: `${n === 1 ? 'día' : 'días'} · ${cuando}` })))));
   if (primeraVez) for (const b of $$('[data-cuenta]', lista)) contar(b.firstChild, Number(b.dataset.cuenta));
-
-  $('[data-lista="fechas"]').replaceChildren(...(doc.fechas || []).map(f => {
-    const esHoy = f.fecha === hoy, esSiguiente = siguiente && f === siguiente;
-    const clases = [f.fecha && f.fecha < hoy && 'is-past', esHoy && 'is-today', esSiguiente && 'is-next', f.boda && 'is-key'].filter(Boolean).join(' ');
-    return el('li', { class: clases || null },
-      el('span', { class: 'when', text: f.cuando || fechaLarga(f.fecha) }),
-      el('span', { class: 'what' }, f.que, esHoy ? el('span', { class: 'pill today', text: 'Hoy' }) : esSiguiente ? el('span', { class: 'pill', text: 'Siguiente' }) : null),
-      f.nota ? el('span', { class: 'tl-note', text: f.nota }) : null);
-  }));
-
-  // Lo que viene: la fecha estimada de cada paso llega con los datos del proyecto.
-  for (const f of $$('[data-fecha-seccion]')) { const p = doc.secciones?.[f.dataset.fechaSeccion] || {}; f.textContent = p.fecha || 'Fecha por definir'; f.dataset.propuesta = p.fecha && !p.fechaConfirmada ? 'propuesta' : ''; }
-
+  $('[data-lista="fechas"]').replaceChildren(...fechas.map(f => el('li', { class: [f.fecha < hoy && 'is-past', f.fecha === hoy && 'is-today', f === siguiente && 'is-next', f.boda && 'is-key'].filter(Boolean).join(' ') || null },
+    el('span', { class: 'when', text: f.cuando || fechaLarga(f.fecha) }), el('span', { class: 'what' }, f.que, f === siguiente ? el('span', { class: 'pill', text: 'Siguiente' }) : null), f.nota ? el('span', { class: 'tl-note', text: f.nota }) : null)));
   $('[data-lista="estado"]').replaceChildren(...(doc.estado || []).map(itemLista));
   $('[data-lista="proximos"]').replaceChildren(...(doc.proximos || []).map(grupo =>
     el('div', { class: 'group' }, el('h3', { text: grupo.grupo }), el('ul', { class: 'checklist' }, ...(grupo.items || []).map(itemLista)))));

@@ -74,7 +74,7 @@ const pagePath = file => file === 'index.html' ? '' : file;
 // fuera del sitemap y sin mención en robots.txt. Ninguna página pública enlaza aquí.
 // En el repositorio solo va el cascarón: los datos de cada pareja llegan con la clave del link (#k=…)
 // o, en local, con #local desde private/interno/<ruta>/ (scripts/dev.mjs). No usa style.css: carga
-// tokens.css + interno.css, así los estilos globales del portafolio no se cuelan.
+// tokens.css y su propio estilo, así los estilos globales del portafolio no se cuelan.
 const asterisk = '<svg class="ic ic-ast" viewBox="0 0 24 24" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="butt" stroke-linejoin="miter" aria-hidden="true" focusable="false"><path d="M12 2v20M3.34 7l17.32 10M3.34 17 20.66 7"/></svg>';
 export async function internoConfig() {
   const config = JSON.parse(await read('apps/portfolio/content/interno.json'));
@@ -89,9 +89,13 @@ async function buildInterno() {
   const { proyectos, tabs, nube = {} } = await internoConfig();
   if (nube.llave && !/^sb_publishable_[\w-]+$/.test(nube.llave)) throw new Error('Interno: la llave de la nube debe ser la publicable (sb_publishable_…), nunca la secreta');
   if (nube.url && !/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(nube.url)) throw new Error('Interno: URL de Supabase no válida');
-  const css = await read('libs/ui/styles/tokens.css') + '\n' + await read('libs/ui/styles/interno.css');
+  // Dos diseños en un mismo espacio: el original (Inicio, Brief y Color) y el que nace de la paleta elegida (de
+  // Referentes en adelante). interno-comun.css es lo compartido: menú, panel lateral, estados y la gota de pintura.
+  const [tokens, comun] = [await read('libs/ui/styles/tokens.css'), await read('libs/ui/styles/interno-comun.css')];
+  const estilos = { 'origen.css': `${tokens}\n${await read('libs/ui/styles/interno-origen.css')}\n${comun}`, 'interno.css': `${tokens}\n${await read('libs/ui/styles/interno.css')}\n${comun}` };
+  const deOrigen = slug => ['index', 'brief', 'color'].includes(slug);
   const scripts = (await readdir(path.join(root, 'apps/portfolio/src/interno'))).filter(file => file.endsWith('.js'));
-  const versions = { 'interno.css': hash(css) };
+  const versions = Object.fromEntries(Object.entries(estilos).map(([k, v]) => [k, hash(v)]));
   for (const script of scripts) versions[script] = hash(await read(`apps/portfolio/src/interno/${script}`));
   // Los módulos se importan entre sí con la versión en la URL, para que la caché no mezcle versiones.
   const withVersions = text => text.replace(/(['"])\.\/([\w-]+\.js)\1/g, (match, quote, name) => versions[name] ? `${quote}./${name}?v=${versions[name]}${quote}` : match);
@@ -100,30 +104,34 @@ async function buildInterno() {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#0d0d0d">
+<meta name="theme-color" content="${deOrigen(item.slug) ? '#0d0d0d' : '#fff8ec'}">
 <title>${item.slug === 'index' ? 'Espacio de proyecto' : `${escape(item.corto)} · Espacio de proyecto`} · paula &amp; kevin</title>
 ${nube.url ? `<meta name="interno-nube" content="${escape(nube.url)}">
 <meta name="interno-llave" content="${escape(nube.llave)}">
-` : ''}<link rel="stylesheet" href="interno.css?v=${versions['interno.css']}">
+` : ''}<link rel="stylesheet" href="${deOrigen(item.slug) ? 'origen' : 'interno'}.css?v=${versions[deOrigen(item.slug) ? 'origen.css' : 'interno.css']}">
+<script>addEventListener('pagereveal',function(e){if(e.viewTransition&&document.documentElement.classList.contains('gota')){e.viewTransition.ready.catch(function(){});e.viewTransition.skipTransition()}});try{var g=JSON.parse(sessionStorage.getItem('interno.gota'));if(g&&Date.now()-g.cuando<15000){var h=document.documentElement;h.classList.add('gota');if(g.a!=='pincel')h.classList.add('gota-tinta');setTimeout(function(){h.classList.remove('gota','gota-tinta')},6000)}}catch(e){}</script>
 <link rel="icon" type="image/png" href="../assets/favicon.png">
 <script type="module" src="${script}?v=${versions[script]}"></script>`;
-  const top = `<header class="top">
+  // Menú del proyecto: siempre visible y con nombres. Las que vienen se despliegan aparte.
+  const espera = tabs.filter(s => !s.activa);
+  const enlaceMenu = (s, item) => `<a href="${file(s)}" data-avance="${s.slug}" data-peso="${Number(s.peso) || 1}"${s.activa ? '' : ' data-espera'}${s.slug === item.slug ? ' class="on" aria-current="page"' : ''}><span>${s.num}</span><b>${escape(s.corto)}</b><i class="tick" aria-hidden="true"></i></a>`;
+  // Arriba, la marca, las novedades y quién eres. Abajo, siempre a la mano, el navegador de secciones y la burbuja con
+  // lo que falta por responder. En celular el navegador se desliza y «Todas» abre el listado completo.
+  const burbuja = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M20.5 11.6c0 4.3-3.8 7.6-8.5 7.6-1.2 0-2.3-.2-3.3-.6L4 20.2l1.3-3.7c-1.1-1.3-1.8-3-1.8-4.9C3.5 7.3 7.3 4 12 4s8.5 3.3 8.5 7.6Z"/><path d="M8.5 11.6h.01M12 11.6h.01M15.5 11.6h.01"/></svg>';
+  const capsule = item => `<header class="top">
  <a class="wordmark" href="index.html" aria-label="paula &amp; kevin, inicio del espacio">paula &amp; kevin<span>${asterisk}</span></a>
  <div class="top-right">
-  <span class="meta" data-campo="contexto">Espacio de proyecto</span><span class="saved" data-guardado></span>
+  <span class="visually-hidden" data-campo="contexto">Espacio de proyecto</span>
+  <button type="button" class="tb" data-abre="novedades" hidden>Novedades<b data-cuantas="novedades" hidden></b></button>
   <details class="quien" data-quien hidden><summary><span class="visually-hidden">Persona: </span><span data-quien-actual>¿Quién eres?</span></summary><div class="quien-menu" data-quien-opciones role="group" aria-label="¿Quién eres?"></div></details>
  </div>
-</header>`;
-  // Cápsula: las activas con nombre; las que vienen, solo con número y atenuadas (en el celular, agrupadas en «+N»).
-  const espera = tabs.filter(s => !s.activa);
-  const capsule = item => `<nav class="index${item.slug === 'index' ? '' : ' show'}${item.activa ? '' : ' en-espera'}" data-capsula aria-label="Avances del proyecto">
- <ol>${tabs.map(s => {
-    const nombre = `${s.num} · ${s.corto}${s.activa ? '' : ' · próximamente'}`;
-    return `<li${s.activa ? '' : ' class="espera"'}><a href="${file(s)}" data-avance="${s.slug}" data-peso="${Number(s.peso) || 1}"${s.activa ? '' : ' data-espera'} aria-label="${escape(nombre)}" title="${escape(nombre)}"${s.slug === item.slug ? ' class="on" aria-current="page"' : ''}><span>${s.num}</span><b>${escape(s.corto)}</b><i class="ini" aria-hidden="true">${escape(s.corto.slice(0, 1))}</i><i class="tick" aria-hidden="true"></i></a></li>`;
-  }).join('')}</ol>
- ${espera.length ? `<button class="mas" type="button" data-mas aria-expanded="false" aria-label="Ver las ${espera.length} secciones que vienen" title="Lo que viene">+${espera.length}</button>` : ''}
- <span class="pct" data-pct aria-hidden="true">—</span><span class="bar" data-bar aria-hidden="true"></span>
-</nav>`;
+</header>
+<nav class="menu" data-capsula aria-label="Secciones del proyecto">
+ <ol>${tabs.filter(s => s.activa).map(s => `<li>${enlaceMenu(s, item)}</li>`).join('')}</ol>
+ ${espera.length ? `<details class="menu-mas${item.activa ? '' : ' on'}" data-mas><summary>${item.activa ? 'Lo que viene' : escape(item.corto)}</summary><ol>${espera.map(s => `<li>${enlaceMenu(s, item)}</li>`).join('')}</ol></details>` : ''}
+ <button type="button" class="tb menu-todas" data-abre="mapa" hidden>Todas</button>
+</nav>
+<button type="button" class="burbuja" data-abre="responder" aria-expanded="false" hidden><span class="visually-hidden">Por responder: </span>${burbuja}<b data-cuantas="responder" hidden></b></button>`;
   const acceso = `<section class="access" data-acceso hidden aria-labelledby="acceso-t">
   <p class="label">Acceso <span class="ast-mini">${asterisk}</span></p>
   <h2 class="access-title" id="acceso-t" data-acceso-titulo></h2>
@@ -139,58 +147,33 @@ ${nube.url ? `<meta name="interno-nube" content="${escape(nube.url)}">
   </form>
  </section>
  <noscript><section class="access"><p class="access-title">Este espacio necesita JavaScript.</p><p class="access-text">Actívalo para ver los datos del proyecto.</p></section></noscript>`;
-  // Cierre: el de cada sección si lo trae (`cierre: [texto, énfasis]`), si no uno neutro del espacio.
+  // Final de cada página: a dónde seguir y dónde están los datos.
   const close = s => {
-    const [texto, enfasis] = s.cierre || ['Todo queda', 'aquí'];
-    const volver = s.slug === 'index'
-      ? '<a class="btn ghost" href="#inicio">↑ Volver arriba</a>'
-      : `<a class="btn ghost" href="./">← Volver al inicio</a>`;
-    return `<footer class="close${s.cierre ? '' : ' neutro'}">
- <p class="label">Paula <b>&amp;</b> Kevin</p>
- <h2>${escape(texto)} <em>${escape(enfasis)}.</em><span class="ast" aria-hidden="true">${asterisk}</span></h2>
- <div class="close-volver">${volver}</div>
- <div class="datos" data-panel-datos hidden>
+    const visibles = tabs.filter(x => x.activa || x === s), k = visibles.indexOf(s), antes = visibles[k - 1], sigue = visibles[k + 1];
+    const paso = (x, clase, texto) => x ? `<a class="paso ${clase}" href="${file(x)}"><small>${texto}</small><b>${escape(x.titulo)} <em>${escape(x.enfasis)}</em></b><span>${escape(x.resumen)}</span></a>` : '';
+    return `<footer class="close">
+ <p class="saved" data-guardado></p>
+ <nav class="pasos" aria-label="Seguir">${paso(antes, 'antes', '← Antes')}${paso(sigue || (s.slug === 'index' ? null : tabs[0]), 'sigue', sigue ? 'Sigue →' : 'Volver a →')}</nav>
+ <details class="datos-d"><summary>Copias y datos</summary><div class="datos" data-panel-datos hidden>
   <p class="datos-donde" data-donde></p>
   <div class="datos-acciones">
    <button class="btn" type="button" data-exportar>Descargar copia .json</button>
    <label class="btn">Abrir copia .json<input type="file" accept=".json,application/json" data-importar hidden></label>
    <button class="btn ghost" type="button" data-restablecer>Volver al archivo original</button>
   </div>
- </div>
- <div class="close-bottom"><span>Espacio privado de proyecto · no aparece en buscadores y solo se abre con la palabra clave.</span><a href="/">kevingarzon.com ${arrowRight}</a></div>
+ </div></details>
+ <div class="close-bottom"><span>Espacio privado: no aparece en buscadores y solo se abre con la palabra clave.</span><a href="/">kevingarzon.com ${arrowRight}</a></div>
 </footer>
-<div class="toast" data-toast role="status" aria-live="polite"></div>`;
+<div class="toast" popover="manual" data-toast role="status" aria-live="polite"></div>`;
   };
-  const avanceActs = tabs.filter(s => s.slug !== 'index' && s.activa).map((s, i) => `<section class="act ${['ink', 'wine', 'paper'][i % 3]} avance" id="avance-${s.slug}" aria-labelledby="avance-${s.slug}-t">
-  <div class="act-head">
-   <span class="act-num" aria-hidden="true">${s.num}</span>
-   <p class="label rv">Avance ${s.num} <b>/</b> ${escape(s.corto)}</p>
-   <h2 class="display" id="avance-${s.slug}-t">${escape(s.titulo)} <em>${escape(s.enfasis)}.</em></h2>
-  </div>
-  <div class="lede rv">
-   <p class="big">${escape(s.resumen)}</p>
-   <div class="medidor" data-medidor="${s.slug}"></div>
-  </div>
-  <a class="btn solid abrir rv" href="${file(s)}">Abrir ${escape(s.corto)} ${arrowRight}</a>
- </section>`).join('\n ');
-  // Lo que viene: cronología de las secciones en expectativa (la fecha estimada llega con los datos).
-  const proximos = `<ol class="viene stag" aria-label="Secciones que vienen">${espera.map(s => `<li>
-   <a href="${file(s)}">
-    <span class="v-num">${s.num}</span>
-    <span class="v-cuerpo"><b>${escape(s.titulo)} <em>${escape(s.enfasis)}</em></b><span class="v-que">${escape((s.incluye || []).join(' · ') || s.resumen)}</span></span>
-    <span class="v-fecha" data-fecha-seccion="${s.slug}"></span>
-    <span class="v-pronto">Próximamente</span>
-   </a>
-  </li>`).join('')}</ol>`;
-  const pageHead = s => `<section class="page-head ink${s.activa ? '' : ' espera'}" aria-labelledby="page-t">
-  <div class="hero-top ha" style="--d:0"><a href="index.html">${arrowLeft} Inicio</a><span data-campo="fecha-corta"></span></div>
-  <span class="act-num" aria-hidden="true">${s.num}</span>
-  <p class="label ha" style="--d:1">${s.activa ? 'Avance' : 'Sección'} ${s.num} <b>/</b> ${escape(s.corto)}${s.activa ? '' : ' <span class="pronto">Próximamente</span>'}</p>
-  <h1 class="display" id="page-t">${escape(s.titulo)} <em>${escape(s.enfasis)}.</em></h1>
-  <div class="lede">
-   <p class="big ha" style="--d:3">${escape(s.resumen)}</p>
-   <div class="medidor ha" style="--d:4" data-medidor="${s.slug}"></div>
-  </div>
+  // El camino, para Inicio: todas las secciones por fase. Desde la primera que ya usa la paleta, las filas toman color.
+  const fases = [...new Set(tabs.map(s => s.fase).filter(Boolean))], pincel = tabs.filter(s => !deOrigen(s.slug));
+  const mapa = fases.map(fase => `<li class="tramo"><h3>${escape(fase)}</h3><ul>${tabs.filter(s => s.fase === fase).map(s => { const k = pincel.indexOf(s); return `<li><a class="ruta-a${s.activa ? '' : ' espera'}${k >= 0 ? ` color p${k % 5}` : ''}" href="${file(s)}"><span class="ruta-n">${s.num}</span><span class="ruta-t"><b>${escape(s.titulo)} <em>${escape(s.enfasis)}</em></b><span>${escape(s.resumen)}</span></span>${s.activa ? `<span class="ruta-v" data-vista="${s.slug}" aria-hidden="true"></span>` : ''}<span class="ruta-e" ${s.activa ? `data-parada="${s.slug}"` : `data-fecha-seccion="${s.slug}"`}></span></a></li>`; }).join('')}</ul></li>`).join('');
+  const pageHead = s => `<section class="page-head${s.activa ? '' : ' espera'}" aria-labelledby="page-t">
+  <div><p class="migas"><a href="index.html">Inicio</a> <span aria-hidden="true">/</span> ${escape(s.fase || '')}</p>
+  <h1 id="page-t">${escape(s.titulo)} <em>${escape(s.enfasis)}</em></h1>
+  <p class="page-que">${escape(s.resumen)}</p></div>
+  <details class="avance-d"><summary><span data-avance-corto>${s.activa ? 'Avance' : 'Próximamente'}</span></summary><div class="medidor" data-medidor="${s.slug}"></div></details>
  </section>`;
   const fill = (template, values) => {
     const html = template.replace(/%%([A-Z_]+)%%/g, (_, key) => {
@@ -201,18 +184,17 @@ ${nube.url ? `<meta name="interno-nube" content="${escape(nube.url)}">
     return html;
   };
   const templates = {};
-  for (const name of ['inicio', 'brief', 'color', 'seccion']) templates[name] = await read(`apps/portfolio/src/interno/${name}.html`);
-  const scriptFor = { inicio: 'inicio.js', brief: 'brief.js', color: 'color.js', seccion: 'seccion.js' };
+  for (const name of ['inicio', 'brief', 'color', 'referentes', 'concepto', 'storyboard', 'produccion', 'ilustracion', 'seccion']) templates[name] = await read(`apps/portfolio/src/interno/${name}.html`);
+  const scriptFor = { inicio: 'inicio.js', brief: 'brief.js', color: 'color.js', referentes: 'referentes.js', concepto: 'concepto.js', storyboard: 'storyboard.js', produccion: 'produccion.js', ilustracion: 'ilustracion.js', seccion: 'seccion.js' };
   for (const { ruta, alias = [] } of proyectos) {
     if (!/^[A-Za-z0-9-]+$/.test(ruta)) throw new Error(`Interno: ruta no válida ${ruta}`);
     const out = path.join(root, 'dist', ruta);
     await mkdir(out, { recursive: true });
-    await atomicWrite(path.join(out, 'interno.css'), css);
+    for (const [nombre, css] of Object.entries(estilos)) await atomicWrite(path.join(out, nombre), css);
     for (const script of scripts) await atomicWrite(path.join(out, script), withVersions(await read(`apps/portfolio/src/interno/${script}`)));
     for (const s of tabs) {
-      const values = { HEAD: head(s, scriptFor[s.plantilla]), TOP: top, CAPSULA: capsule(s), ACCESO: acceso, CIERRE: close(s), AST: asterisk,
-        SLUG: s.slug, NUM: s.num, AVANCES: avanceActs, PAGE_HEAD: s.slug === 'index' ? '' : pageHead(s), FLECHA: arrowRight,
-        PROXIMOS: proximos,
+      const values = { HEAD: head(s, scriptFor[s.plantilla]), TOP: '', CAPSULA: capsule(s), ACCESO: acceso, CIERRE: close(s), AST: asterisk, TEMA: deOrigen(s.slug) ? 'origen' : 'pincel',
+        SLUG: s.slug, NUM: s.num, MAPA: `<ol class="ruta">${mapa}</ol>`, PAGE_HEAD: s.slug === 'index' ? '' : pageHead(s), FLECHA: arrowRight,
         INCLUYE: (s.incluye || []).map(text => `<li>${escape(text)}</li>`).join(''),
         NECESITAMOS: (s.necesitamos || []).map(text => `<li>${escape(text)}</li>`).join('') };
       await atomicWrite(path.join(out, file(s)), fill(templates[s.plantilla], values));

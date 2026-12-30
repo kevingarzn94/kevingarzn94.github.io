@@ -3,12 +3,16 @@
 // paleta, nota, voto, avance y sección es su propia fila. Solo viajan las filas que cambiaron.
 //   contenido  (seccion, clave) → valor        inicio: proyecto, personas, fechas…; brief: respuesta:<k>, lectura:<cap>…;
 //                                               color: paleta:<id> (con orden), intro, notas, elegida…
+//                                               storyboard: escena:<id> (con orden), intro…; produccion: jornada:<id> (con orden), equipo…
+//                                               referentes: ref:<id> (con orden), hojas; concepto: capitulo:<id> (con orden), frase…
 //   notas      id → hilo, orden, datos         doc.hilos[hilo][]
 //   historial  id → ambito, datos              doc.brief.historial[], doc.color.historial[] (solo se agrega)
 //   votos      (persona, paleta)                doc.color.votos[persona][]
 //   avances    seccion → datos                  doc.avances[seccion]
 //   fechas     seccion → datos                  doc.secciones[seccion] (fecha estimada, qué necesitamos…)
 export const TABLAS = ['contenido', 'notas', 'historial', 'votos', 'avances', 'fechas'];
+// Secciones con una lista grande que se guarda elemento por elemento: { sección: [lista, prefijo de la clave] }.
+const EN_PARTES = { preguntas: ['lista', 'pregunta:'], referentes: ['piezas', 'ref:'], concepto: ['capitulos', 'capitulo:'], storyboard: ['escenas', 'escena:'], produccion: ['jornadas', 'jornada:'] };
 const SOLO_LOCAL = new Set(['conflictos', 'actualizado']);
 export const claveDe = {
   contenido: f => `${f.seccion}|${f.clave}`,
@@ -40,6 +44,12 @@ export function docAFilas(doc) {
         else if (ck === 'historial') for (const h of cv || []) f.historial.push({ id: h.id, ambito: 'color', datos: h });
         else c('color', ck, cv);
       }
+    } else if (EN_PARTES[k]) {
+      const [lista, prefijo] = EN_PARTES[k];
+      for (const [ck, cv] of Object.entries(v || {})) {
+        if (ck === lista) (cv || []).forEach((x, i) => c(k, `${prefijo}${x.id}`, x, i));
+        else c(k, ck, cv);
+      }
     } else if (k === 'hilos') {
       for (const [hilo, notas] of Object.entries(v || {})) (notas || []).forEach((n, i) => f.notas.push({ id: n.id, hilo, orden: i, datos: n }));
     } else if (k === 'avances') {
@@ -64,6 +74,11 @@ export function filasADoc(f) {
     } else if (seccion === 'color') {
       if (clave.startsWith('paleta:')) color().paletas.push(valor);
       else color()[clave] = valor;
+    } else if (EN_PARTES[seccion]) {
+      const [lista, prefijo] = EN_PARTES[seccion];
+      const parte = doc[seccion] ||= { [lista]: [] };
+      if (clave.startsWith(prefijo)) parte[lista].push(valor);
+      else parte[clave] = valor;
     } else doc[clave] = valor;
   }
   const porFecha = (a, b) => String(a.datos?.cuando || '').localeCompare(String(b.datos?.cuando || ''));

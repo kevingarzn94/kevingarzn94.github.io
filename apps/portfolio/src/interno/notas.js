@@ -98,7 +98,7 @@ export async function borrarImagen(id) {
   await nubeActiva()?.borrar(`notas/${id}`).catch(() => {});
 }
 const urls = new Map();
-async function urlDe(id) {
+export async function urlDe(id) {
   if (urls.has(id)) return urls.get(id);
   const blob = await leerImagen(id).catch(() => null);
   let url = blob ? URL.createObjectURL(blob) : null;

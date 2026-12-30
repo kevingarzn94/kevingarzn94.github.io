@@ -7,6 +7,7 @@ import { crearNube } from './nube.js';
 // Regla: todo dato se pinta con nodos y textContent, nunca con innerHTML (los cuatro editan).
 
 // ── Utilidades ───────────────────────────────────────────────────────────
+import { vigilarPintura, revelar } from './pintura.js';
 export const $ = (selector, scope = document) => scope.querySelector(selector);
 export const $$ = (selector, scope = document) => [...scope.querySelectorAll(selector)];
 export const el = (tag, props = {}, ...children) => {
@@ -317,8 +318,9 @@ export function pedirQuien(despues) {
   let panel = $('[data-quien-flota]');
   if (!panel) {
     panel = el('div', { class: 'quien-flota', 'data-quien-flota': '', role: 'dialog', 'aria-modal': 'false', 'aria-labelledby': 'quien-flota-t' });
-    document.body.append(panel);
   }
+  // Dentro del panel abierto, si hay uno: lo que está fuera de un diálogo modal no se puede tocar.
+  ($$('dialog[open]').at(-1) || document.body).append(panel);
   const cerrar = () => { panel.hidden = true; pendiente = null; anterior?.focus?.({ preventScroll: true }); };
   panel.replaceChildren(
     el('p', { class: 'quien-flota-t', id: 'quien-flota-t', text: '¿Quién eres?' }),
@@ -326,7 +328,7 @@ export function pedirQuien(despues) {
     el('div', { class: 'quien-flota-op' }, ...doc.personas.map(persona => el('button', { type: 'button', onclick: () => { panel.hidden = true; elegirPersona(persona); anterior?.focus?.({ preventScroll: true }); } },
       el('span', { text: persona.nombre }), el('small', { text: persona.rol === 'equipo' ? 'Paula & Kevin' : 'La pareja' })))),
     el('button', { type: 'button', class: 'quien-flota-x', 'aria-label': 'Cerrar', text: '×', onclick: cerrar }));
-  panel.onkeydown = e => { if (e.key === 'Escape') cerrar(); };
+  panel.onkeydown = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrar(); } };
   panel.hidden = false;
   $('.quien-flota-op button', panel).focus({ preventScroll: true });
 }
@@ -379,21 +381,9 @@ export const general = () => {
 };
 
 function pintarCapsula() {
-  const capsula = $('[data-capsula]');
-  if (!capsula) return;
-  for (const link of $$('a[data-avance]', capsula)) {
-    const s = link.dataset.avance;
-    const pct = s === 'index' ? general() : pctDe(s);
-    const estado = estadoDe(pct);
-    link.dataset.estado = estado;
-    const nombre = `${$('span', link).textContent} · ${$('b', link).textContent}`;
-    const texto = s === 'index' ? `${nombre} · proyecto al ${pct}%` : link.hasAttribute('data-espera') ? `${nombre} · próximamente` : `${nombre} · ${pct}% · ${estadoTexto[estado]}`;
-    link.title = texto;
-    link.setAttribute('aria-label', texto);
-  }
-  const pct = slug === 'index' ? general() : pctDe(slug);
-  $('[data-pct]', capsula).textContent = `${pct}%`;
-  $('[data-bar]', capsula).style.width = `${pct}%`;
+  for (const link of $$('[data-capsula] a[data-avance]')) link.dataset.estado = link.dataset.avance === 'index' ? '' : estadoDe(pctDe(link.dataset.avance));
+  const corto = $('[data-avance-corto]');
+  if (corto && !$('.page-head.espera')) corto.textContent = pctDe(slug) ? `Avance ${pctDe(slug)} %` : 'Para revisar';
 }
 
 // Medidor de un avance: porcentaje, estado, quién lo fijó y cuándo. Solo Paula o Kevin lo ajustan.
@@ -448,6 +438,7 @@ export function toast(texto) {
   const t = $('[data-toast]');
   if (!t) return;
   t.textContent = texto;
+  try { if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } catch { /* navegador sin popover: queda en la página */ }
   t.classList.add('show');
   clearTimeout(t._t);
   t._t = setTimeout(() => t.classList.remove('show'), 2400);
@@ -624,41 +615,42 @@ export function contar(nodo, hasta) {
   const vigia = new IntersectionObserver(([e]) => { if (e.isIntersecting) { vigia.disconnect(); correr(); } }, { threshold: 0.3 });
   vigia.observe(objetivo);
 }
-function paralaje() {
-  if (!ANIM) return;
-  let pendiente = false;
-  const mover = () => {
-    pendiente = false;
-    const h = innerHeight;
-    for (const n of $$('.act-num')) {
-      const r = n.parentElement.getBoundingClientRect();
-      if (r.bottom > -200 && r.top < h + 200) n.style.translate = `0 ${((r.top - h * 0.35) * -0.2).toFixed(1)}px`;
-    }
-  };
-  addEventListener('scroll', () => { if (!pendiente) { pendiente = true; requestAnimationFrame(mover); } }, { passive: true });
-  mover();
+// Índice de la página: los títulos de sus partes, siempre a la vista bajo el menú. Con data-hojas en el contenedor,
+// se ve una parte a la vez (como separadores de una libreta); si no, el índice desplaza hasta cada una.
+function indicePagina() {
+  if (['index', 'referentes', 'concepto', 'storyboard', 'produccion', 'ilustracion'].includes(slug)) return;
+  const partes = $$('main section').filter(s => !s.matches('.page-head,[data-acceso]') && $('h2', s) && !s.parentElement.closest('section'));
+  if (partes.length < 2) return;
+  const hojas = Boolean($('[data-hojas]')), llave = `interno.hoja.${ruta}.${slug}`;
+  const nombre = s => s.dataset.nombre || $('h2', s).textContent.trim().replace(/\s+/g, ' ').replace(/\.$/, '');
+  const barra = el('nav', { class: 'indice', 'aria-label': 'En esta página' }, ...partes.map((s, i) => el('button', { type: 'button', text: nombre(s), onclick: () => { marcar(i); if (hojas) { mostrar(i); try { sessionStorage.setItem(llave, i); } catch { /* sin memoria */ } scrollTo({ top: barra.offsetTop - 60, behavior: 'instant' }); } else s.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' }); } })));
+  const marcar = i => [...barra.children].forEach((b, k) => { if (k === i) { b.setAttribute('aria-current', 'true'); barra.scrollTo({ left: b.offsetLeft - barra.clientWidth / 2 + b.offsetWidth / 2, behavior: RM ? 'auto' : 'smooth' }); } else b.removeAttribute('aria-current'); });
+  const mostrar = i => partes.forEach((s, k) => { s.hidden = k !== i; });
+  partes[0].closest('[data-hojas]') ? $('[data-hojas]').before(barra) : partes[0].before(barra);
+  if (hojas) { let i = 0; try { i = Math.min(partes.length - 1, Number(sessionStorage.getItem(llave)) || 0); } catch { /* sin memoria */ } mostrar(i); marcar(i); addEventListener('beforeprint', () => partes.forEach(s => { s.hidden = false; })); return; }
+  const vigia = new IntersectionObserver(xs => { for (const x of xs) if (x.isIntersecting) marcar(partes.indexOf(x.target)); }, { rootMargin: '-30% 0px -65% 0px' });
+  partes.forEach(s => vigia.observe(s));
+  marcar(0);
 }
 
 // ── Arranque común ───────────────────────────────────────────────────────
 // Cada página pasa su función de pintado; se vuelve a llamar con cada cambio (editar, elegir persona).
 export async function iniciar(pintarPagina) {
-  const capsula = $('[data-capsula]');
-  const hero = $('#inicio');
-  if (capsula && hero) new IntersectionObserver(([e]) => capsula.classList.toggle('show', !e.isIntersecting), { threshold: 0.2 }).observe(hero);
-  capsula?.addEventListener('focusin', () => capsula.classList.add('show'));
-  const mas = $('[data-mas]', capsula || document);
-  mas?.addEventListener('click', () => {
-    const abierta = capsula.classList.toggle('abierta');
-    mas.setAttribute('aria-expanded', String(abierta));
-    if (abierta) $('li.espera a', capsula)?.scrollIntoView({ block: 'nearest', inline: 'start' });
-  });
+  vigilarPintura();
+  const menu = $('[data-capsula]'), mas = $('[data-mas]');
+  const actual = $('a.on', menu || document);
+  if (menu && actual) menu.firstElementChild.scrollLeft = actual.offsetLeft - 24;
+  if (mas) {
+    document.addEventListener('click', e => { if (mas.open && !mas.contains(e.target)) mas.open = false; });
+    mas.addEventListener('keydown', e => { if (e.key === 'Escape') { mas.open = false; $('summary', mas).focus(); } });
+  }
   try {
     doc = await cargar();
   } catch (error) {
     mostrarAcceso(error.message);
     animar();
-    paralaje();
     pintarPagina?.(null);
+    revelar();
     return;
   }
   const p = doc.proyecto || {};
@@ -680,7 +672,9 @@ export async function iniciar(pintarPagina) {
   alCambiar(repintar);
   repintar();
   animar();
-  paralaje();
+  indicePagina();
+  import('./charla.js').then(m => m.prepararCharla(doc));
+  revelar();
   vigilarNube();
   if (nube && !enLinea) sincronizar();
 }

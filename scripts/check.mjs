@@ -130,7 +130,7 @@ for (const rel of [...entries.map(e => e.rel), '404.html']) {
   for (const ruta of rutas) assert(!new RegExp(`(?:href|src|action)="[^"]*/?${ruta}/`, 'i').test(html) && !html.includes(`/${ruta}/`), `${rel}: no enlaza ni nombra /${ruta}/`);
 }
 // Fuentes del espacio: sin imágenes incrustadas ni referencias a fotos (las fotos viven en el bucket privado).
-const internoSources = ['apps/portfolio/content/interno.json', 'libs/ui/styles/interno.css',
+const internoSources = ['apps/portfolio/content/interno.json', 'libs/ui/styles/interno.css', 'libs/ui/styles/interno-origen.css', 'libs/ui/styles/interno-comun.css',
   ...(await readdir(path.join(root, 'apps/portfolio/src/interno'))).map(file => `apps/portfolio/src/interno/${file}`)];
 for (const source of internoSources) {
   const text = await readFile(path.join(root, source), 'utf8');

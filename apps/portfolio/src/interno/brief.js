@@ -383,31 +383,6 @@ function descargarResumen() {
   toast('Resumen descargado');
 }
 
-// ── Cápsula: los capítulos viven dentro de «Brief» ───────────────────────
-function capsulaCapitulos() {
-  const capsula = $('[data-capsula]');
-  const brief = $('a[data-avance="brief"]', capsula);
-  if (!brief) return;
-  const caps = [...B.capitulos, B.esencia];
-  const sub = el('ol', { class: 'sub', 'aria-label': 'Capítulos del brief' }, ...caps.map((c, i) => el('li', {}, el('a', { href: `#${c.id}`, 'data-cap': c.id }, el('span', { text: String(i + 1) }), el('b', { text: c.corto })))));
-  brief.parentElement.after(el('li', { class: 'sub-li' }, sub));
-  capsula.classList.add('con-sub');
-  const marcar = id => {
-    for (const a of $$('a[data-cap]', sub)) { const on = a.dataset.cap === id; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'location'); else a.removeAttribute('aria-current'); }
-    capsula.classList.toggle('en-cap', Boolean(id));
-    if (id) $(`a[data-cap="${id}"]`, sub)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  };
-  const vistos = new Map();
-  const espia = new IntersectionObserver(entradas => {
-    for (const e of entradas) vistos.set(e.target.id, e.isIntersecting);
-    marcar(caps.map(c => c.id).find(id => vistos.get(id)) || null);
-  }, { rootMargin: '-45% 0px -50% 0px' });
-  for (const c of caps) { const s = document.getElementById(c.id); if (s) espia.observe(s); }
-  // Sin portada grande: la cápsula aparece desde que el encabezado sale de pantalla.
-  const cabeza = $('.page-head');
-  capsula.classList.remove('show');
-  new IntersectionObserver(([e]) => capsula.classList.toggle('show', !e.isIntersecting), { threshold: 0.35 }).observe(cabeza);
-}
 
 function construir(d) {
   docRef = d;
@@ -422,7 +397,6 @@ function construir(d) {
     campo.blur();
     exigirQuien(() => campo.focus({ preventScroll: true }));
   });
-  capsulaCapitulos();
   pintarLectura();
   construido = true;
 }

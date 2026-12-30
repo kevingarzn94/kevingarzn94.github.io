@@ -254,7 +254,7 @@ function crearActo(p0) {
 }
 
 // ── Portada, resumen y notas ─────────────────────────────────────────────
-let portada = null, resumen = null, comparar = null, lista = null, cierreNotas = null;
+let destacada = null, portada = null, resumen = null, comparar = null, lista = null, cierreNotas = null;
 function crearFijos() {
   const i = C.intro || {};
   comparar = el('div', { class: 'cl-comp' });
@@ -269,7 +269,8 @@ function crearFijos() {
   cierreNotas = el('section', { class: 'cl-notas-fin', 'aria-label': 'Notas para conversar' },
     el('p', { class: 'label rv' }, 'Notas ', el('b', { text: '/' }), ' para conversar'),
     el('div', { class: 'cols stag' }, ...(C.notas || []).map(n => el('article', {}, el('h3', {}, `${n.titulo} `, el('em', { text: n.enfasis })), el('p', { text: n.texto })))));
-  caja.append(portada, resumen, lista, cierreNotas);
+  destacada = el('div', { class: 'cl-destacada' });
+  caja.append(destacada, portada, resumen, lista, cierreNotas);
 }
 function pintarComparar() {
   comparar.replaceChildren(...C.paletas.map(p => {
@@ -305,13 +306,14 @@ function pintarResumen() {
 
 function pintar() {
   if (!D) return;
-  const firma = C.paletas.map(p => p.id).join('|');
+  const manda = C.elegida?.id, firma = C.paletas.map(p => p.id).join('|') + `>${manda || ''}`; // la elegida abre la página
   if (lista.dataset.firma !== firma) {
     lista.dataset.firma = firma;
     const nuevos = [];
     for (const p of C.paletas) if (!actos.has(p.id)) { const a = crearActo(p); actos.set(p.id, a); nuevos.push(a.nodo); }
     for (const [pid, a] of actos) if (!paleta(pid)) { a.nodo.remove(); actos.delete(pid); }
-    lista.replaceChildren(...C.paletas.map(p => actos.get(p.id).nodo));
+    destacada.replaceChildren(...(actos.has(manda) ? [actos.get(manda).nodo] : []));
+    lista.replaceChildren(...C.paletas.filter(p => p.id !== manda).map(p => actos.get(p.id).nodo));
     for (const n of nuevos) animar(n);
   }
   for (const a of actos.values()) a.actualizar();
