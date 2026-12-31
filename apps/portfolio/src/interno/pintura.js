@@ -12,7 +12,7 @@ const C = { rojo: '#e0503a', sol: '#f7cb3d', rosa: '#f29bb5', azul: '#3c64c8', m
 const VERT = '#version 300 es\nin vec2 a;void main(){gl_Position=vec4(a,0.,1.);}';
 const FRAG = `#version 300 es
 precision highp float;out vec4 sale;
-uniform vec2 R,O;uniform float T,V,M,S,G;uniform vec4 B,C[6];uniform float D[6];uniform int N;uniform vec3 GC;
+uniform vec2 R,O;uniform float T,V,M,S,G;uniform vec4 B,C[6];uniform float D[6];uniform int N;uniform vec3 GC;uniform float E;
 float h1(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h1(i),h1(i+vec2(1,0)),f.x),mix(h1(i+vec2(0,1)),h1(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){float v=0.,a=.5;for(int i=0;i<3;i++){v+=a*ns(p);p=p*2.03+17.;a*=.5;}return v;}
@@ -33,7 +33,7 @@ vec3 mojado(vec3 c,float f,vec2 q){
 void main(){
  vec2 p=gl_FragCoord.xy/R.y,q=p-O;vec4 c=B;
  for(int k=0;k<N;k++){
-  float x=clamp((T-D[k])/V,0.,1.),r=M*(1.-pow(1.-x,2.4)),f=campo(p,r,float(k));
+  float x=pow(clamp((T-D[k])/V,0.,1.),E),r=M*(1.-pow(1.-x,2.4)),f=campo(p,r,float(k));
   float m=smoothstep(-.0012,.0018,f),fuera=(1.-m)*step(.006,r);
   c.rgb*=1.-.28*fuera*exp(min(f,0.)*34.)*c.a;
   if(C[k].a>.5)c=mix(c,vec4(mojado(C[k].rgb,f,q),1.),m);
@@ -51,38 +51,42 @@ function lienzo() {
 }
 // Capas: [{ c:'#hex' | null (deja ver la página), d: segundos }]
 // `cubre`: avisa apenas la última capa tapa la pantalla (la pintura sigue moviéndose mientras llega la otra página).
-function derramar({ x, y, base, capas, gota = 0, v = 1.25, cubre = false }) {
-  const n = lienzo(), W = innerWidth, H = innerHeight, dura = gota + capas.at(-1).d + v * (cubre ? 1 : 0.62), avisa = cubre ? gota + capas.at(-1).d + v * 0.4 : dura;
+// `suave`: para salir; arranca despacio y lo que queda de pintura se disuelve en vez de cortarse.
+function derramar({ x, y, base, capas, gota = 0, v = 1.25, cubre = false, suave = false }) {
+  const n = lienzo(), W = innerWidth, H = innerHeight, dura = gota + capas.at(-1).d + v, abre = gota + capas.at(-1).d, avisa = abre + v * (cubre ? 0.4 : 0.6);
+  const disuelve = t => { if (!suave) return; const p = Math.max(0, Math.min(1, (t - abre - v * 0.34) / (v * 0.62))); n.style.opacity = String(1 - p * p * (3 - 2 * p)); };
+  let acaba; const cola = new Promise(ok => { acaba = ok; });
   const gl = n.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
-  const lista = ok => ({ n, fin: ok });
-  if (!gl) return lista(circulo(n, { x, y, base, capas, gota, v }));
+  const lista = ok => ({ n, fin: ok, cola });
+  const plano = () => lista(circulo(n, { x, y, base, capas, gota, v, avisa, dura, disuelve, acaba }));
+  if (!gl) return plano();
   const tope = W < 800 ? 520000 : 1300000, escala = Math.min(devicePixelRatio || 1, 1.5, Math.sqrt(tope / (W * H)));
   n.width = Math.round(W * escala); n.height = Math.round(H * escala);
   const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); return o; };
   const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, VERT)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FRAG)); gl.linkProgram(pr);
-  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return lista(circulo(n, { x, y, base, capas, gota, v }));
+  if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return plano();
   gl.useProgram(pr); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.bindAttribLocation(pr, 0, 'a'); gl.vertexAttribPointer(gl.getAttribLocation(pr, 'a'), 2, gl.FLOAT, false, 0, 0);
   const u = k => gl.getUniformLocation(pr, k), ox = x / H, oy = 1 - y / H, lejos = Math.max(...[[0, 0], [W / H, 0], [0, 1], [W / H, 1]].map(([a, b]) => Math.hypot(a - ox, b - oy)));
   gl.viewport(0, 0, n.width, n.height); gl.uniform2f(u('R'), n.width, n.height); gl.uniform2f(u('O'), ox, oy);
-  gl.uniform1f(u('V'), v); gl.uniform1f(u('M'), lejos * 2.05); gl.uniform1f(u('S'), Math.random() * 40); gl.uniform1i(u('N'), capas.length);
+  gl.uniform1f(u('V'), v); gl.uniform1f(u('E'), suave ? 1.4 : 1); gl.uniform1f(u('M'), lejos * 2.05); gl.uniform1f(u('S'), Math.random() * 40); gl.uniform1i(u('N'), capas.length);
   gl.uniform4fv(u('B'), base ? [...rgb(base), 1] : [0, 0, 0, 0]);
   gl.uniform4fv(u('C[0]'), capas.flatMap(k => k.c ? [...rgb(k.c), 1] : [0, 0, 0, 0])); gl.uniform1fv(u('D[0]'), capas.map(k => gota + k.d)); gl.uniform3fv(u('GC'), rgb(capas.find(k => k.c)?.c || C.rojo));
   const pinta = t => { gl.uniform1f(u('T'), t); gl.uniform1f(u('G'), gota && t < gota ? t / gota : -1); gl.drawArrays(gl.TRIANGLES, 0, 3); };
   pinta(0);
   return lista(new Promise(ok => {
     let t0 = 0, antes = 0, t = 0;
-    const paso = ahora => { if (!t0) { t0 = antes = ahora; } t += Math.min(0.05, (ahora - antes) / 1000); antes = ahora; pinta(t); if (t >= avisa) ok(); if (t < dura) requestAnimationFrame(paso); };
+    const paso = ahora => { if (!t0) { t0 = antes = ahora; } t += Math.min(0.05, (ahora - antes) / 1000); antes = ahora; pinta(t); disuelve(t); if (t >= avisa) ok(); if (t < dura) requestAnimationFrame(paso); else acaba(); };
     requestAnimationFrame(paso);
-    setTimeout(ok, dura * 2600 + 600); // equipo muy lento: no dejar a nadie esperando
+    setTimeout(() => { ok(); acaba(); }, dura * 2600 + 600); // equipo muy lento: no dejar a nadie esperando
   }));
 }
-function circulo(n, { x, y, base, capas, gota, v }) {
+function circulo(n, { x, y, base, capas, gota, v, avisa, dura, disuelve, acaba }) {
   const g = n.getContext('2d') || lienzo().getContext('2d'); n.width = innerWidth; n.height = innerHeight;
-  const M = Math.hypot(innerWidth, innerHeight), dura = gota + capas.at(-1).d + v * 0.8;
+  const M = Math.hypot(innerWidth, innerHeight);
   return new Promise(ok => { const t0 = performance.now(); const paso = a => { const t = (a - t0) / 1000; g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, n.width, n.height); if (base) { g.fillStyle = base; g.fillRect(0, 0, n.width, n.height); }
     for (const k of capas) { const p = Math.max(0, Math.min(1, (t - gota - k.d) / v)); g.globalCompositeOperation = k.c ? 'source-over' : 'destination-out'; g.fillStyle = k.c || '#000'; g.beginPath(); g.arc(x, y, M * 1.5 * (1 - (1 - p) ** 2.4), 0, 7); g.fill(); }
-    if (t < dura) requestAnimationFrame(paso); else ok(); }; requestAnimationFrame(paso); });
+    disuelve(t); if (t >= avisa) ok(); if (t < dura) requestAnimationFrame(paso); else acaba(); }; requestAnimationFrame(paso); });
 }
 
 const memoria = { get: () => { try { return JSON.parse(sessionStorage.getItem(LLAVE)); } catch { return null; } }, set: v => { try { sessionStorage.setItem(LLAVE, JSON.stringify(v)); return true; } catch { return false; } }, quita: () => { try { sessionStorage.removeItem(LLAVE); } catch { /* sin memoria */ } } };
@@ -126,10 +130,11 @@ export async function revelar() {
   const html = document.documentElement, g = memoria.get();
   memoria.quita();
   if (!html.classList.contains('gota') || !g) { html.classList.remove('gota', 'gota-tinta'); return; }
-  const aPincel = g.a === 'pincel', k = g.k || 1;
-  const { n, fin } = derramar({ x: g.x * innerWidth, y: g.y * innerHeight, base: aPincel ? C.azul : C.tinta, v: aPincel ? 0.95 * k : 0.7,
-    capas: aPincel ? [{ c: C.menta, d: -0.07 }, { c: C.sol, d: 0.03 * k }, { c: C.rosa, d: 0.12 * k }, { c: null, d: 0.21 * k }] : [{ c: null, d: 0 }] });
+  const aPincel = g.a === 'pincel', k = g.k < 1 ? 0.78 : 1;
+  const { n, fin, cola } = derramar({ suave: true, x: g.x * innerWidth, y: g.y * innerHeight, base: aPincel ? C.azul : C.tinta, v: 1.5 * k,
+    capas: aPincel ? [{ c: C.menta, d: -0.22 }, { c: C.sol, d: 0.02 * k }, { c: C.rosa, d: 0.15 * k }, { c: null, d: 0.29 * k }] : [{ c: C.azul, d: -0.22 }, { c: C.rosa, d: 0.04 * k }, { c: null, d: 0.18 * k }] });
   document.body.append(n);
   requestAnimationFrame(() => { html.classList.remove('gota', 'gota-tinta'); html.classList.add('llega'); });
-  await fin; n.remove(); setTimeout(() => html.classList.remove('llega'), 1200);
+  cola.then(() => { n.remove(); setTimeout(() => html.classList.remove('llega'), 1200); });
+  await fin; // ya se ve la página: el resto se disuelve encima
 }

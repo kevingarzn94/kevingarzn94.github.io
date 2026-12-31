@@ -61,6 +61,21 @@ function contar(desde = 0) {
   document.body.append(este); document.documentElement.classList.add('en-cine'); este.showModal(); play.focus(); ir(i); previo = performance.now(); reloj = requestAnimationFrame(paso);
 }
 
+// ── La película en fácil: una frase por escena y cómo se pasa a la que sigue ──
+// El texto es la idea de cada escena del storyboard: se corrige allá y cambia en los dos lados.
+const irEscena = (e, ...hijos) => el('a', { class: 'facil-a', href: `storyboard.html${modo === 'local' ? '#local' : ''}`, onclick: () => { try { sessionStorage.setItem(`interno.sb.${ruta}.escena`, e.id); } catch { /* sin memoria */ } } }, ...hijos);
+function pintarFacil() {
+  const es = (D.storyboard?.escenas || []).filter(e => !e.apagado && e.resumen), firma = JSON.stringify([es.map(e => [e.id, e.num, e.titulo, e.enfasis, e.idea, e.resumen, e.cancion, e.planos.map(p => p.boceto)]), C.entregas, es.map(e => Boolean(fuente(e.planos[0]?.boceto)))]);
+  fijo.facil.hidden = !es.length; if (fijo.firmaFacil === firma) return; fijo.firmaFacil = firma;
+  fijo.pasos.replaceChildren(...es.map((e, i) => {
+    const p = e.planos.find(x => x.id === e.resumen.plano) || e.planos[0], u = fuente(p?.boceto);
+    return el('li', { 'data-k': String(i % 5) }, irEscena(e, el('span', { class: 'facil-i' }, u ? el('img', { src: u, alt: '', loading: 'lazy', decoding: 'async' }) : null, el('b', { text: e.num })),
+      el('span', { class: 'facil-t' }, el('strong', {}, `${e.titulo} `, el('em', { text: e.enfasis })), el('span', { text: e.idea }), e.cancion && es[i - 1]?.cancion !== e.cancion ? el('small', { text: `♪ ${e.cancion}` }) : null)),
+      e.resumen.luego ? el('p', { class: 'facil-l', text: e.resumen.luego }) : null);
+  }));
+  fijo.entregas.replaceChildren(...(C.entregas || []).map(x => { const e = es.find(y => y.id === x.ver); return el('li', {}, el('p', { class: 'ent-c', text: x.cuando }), el('h3', { text: x.titulo }), el('p', { class: 'ent-d', text: x.dura }), el('p', { text: x.texto }), e ? irEscena(e, 'Ver dónde empieza →') : null); }));
+}
+
 // ── Un capítulo ──────────────────────────────────────────────────────────
 const nodos = new Map();
 function pintarCap(c, i) {
@@ -86,15 +101,19 @@ function pintar(d) {
   D = d; C = d?.concepto;
   if (!C?.capitulos) { if (d) caja.replaceChildren(el('p', { class: 'act big', text: 'El concepto todavía no tiene datos.' })); return; }
   if (!fijo) {
-    fijo = { tocar: x => botonCancion(x.c, () => x.seg), frase: el('div'), indice: el('ol', { class: 'cap-i' }), caps: el('div', { class: 'capitulos' }), general: el('div', { class: 'cap-g' }) };
+    fijo = { tocar: x => botonCancion(x.c, () => x.seg), frase: el('div'), indice: el('ol', { class: 'cap-i' }), caps: el('div', { class: 'capitulos' }), pasos: el('ol', { class: 'facil-p' }), entregas: el('ul', { class: 'entregas' }), general: el('div', { class: 'cap-g' }) };
     const h = hiloDe('concepto', { boton: 'Comentar la historia completa' }); fijo.hilo = h; fijo.general.append(h.boton, h.lista, h.editor);
-    caja.append(el('section', { class: 'portadilla', 'aria-label': 'La idea' }, fijo.frase, el('div', { class: 'portadilla-b' }, boton('▶ Vivir la historia', () => contar(0), 'btn solid grande'), el('p', { class: 'note', text: 'Pantalla completa, con su música. Dura unos cuatro minutos.' })), fijo.indice), fijo.caps,
-      el('section', { class: 'cap-fin', 'aria-label': 'Comentarios' }, boton('+ Agregar un capítulo', () => exigirQuien(() => { const c = { id: `n${nuevoId()}`, titulo: 'Capítulo', enfasis: 'nuevo', tiempo: '', texto: '', trazo: [] }; C.capitulos.push(c); guardar(); abrirFicha(`capitulo:${c.id}`); }), 'tool tool-grande'), fijo.general));
+    const hf = hiloDe('concepto-facil', { boton: 'Comentar' }); fijo.hiloFacil = hf;
+    fijo.facil = el('section', { class: 'facil', 'aria-labelledby': 'facil-t' }, el('h2', { id: 'facil-t' }, 'La película, ', el('em', { text: 'contada fácil' })), fijo.pasos, el('h2', {}, 'De ahí salen ', el('em', { text: 'dos videos' })), fijo.entregas, el('div', { class: 'cap-g' }, hf.boton, hf.lista, hf.editor));
+    fijo.larga = el('details', { class: 'larga' }, el('summary', {}, el('span', {}, 'La historia ', el('em', { text: 'escrita' })), el('small', { text: `${C.capitulos.length} capítulos, para leer con calma` })), fijo.indice, fijo.caps);
+    caja.append(el('section', { class: 'portadilla', 'aria-label': 'La idea' }, fijo.frase, el('div', { class: 'portadilla-b' }, boton('▶ Vivir la historia', () => contar(0), 'btn solid grande'), el('p', { class: 'note', text: 'Pantalla completa, con su música. Dura unos cuatro minutos.' }))), fijo.facil, fijo.larga,
+      el('section', { class: 'cap-fin', 'aria-label': 'Comentarios' }, boton('+ Agregar un capítulo', () => exigirQuien(() => { const c = { id: `n${nuevoId()}`, titulo: 'Capítulo', enfasis: 'nuevo', tiempo: '', texto: '', trazo: [] }; C.capitulos.push(c); guardar(); fijo.larga.open = true; abrirFicha(`capitulo:${c.id}`); }), 'tool tool-grande'), fijo.general));
   }
   ordenar(fijo.frase, [ficha('concepto-idea', { obtener: () => C.idea, hilo: 'concepto-idea', clase: 'idea-f', campos: [{ k: 'frase', n: 'La frase' }, { k: 'texto', n: 'La idea', tipo: 'area' }], vista: x => [el('p', { class: 'idea-g', text: x.frase }), ...String(x.texto || '').split(/\n\s*\n/).map(t => el('p', { text: t }))] })]);
   fijo.indice.replaceChildren(...C.capitulos.map((c, i) => el('li', {}, el('button', { type: 'button', onclick: () => $(`#cap-${c.id}`)?.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'start' }) }, el('b', { text: String(i + 1) }), ` ${c.titulo} ${c.enfasis}`))));
+  pintarFacil();
   ordenar(fijo.caps, C.capitulos.map(pintarCap));
-  fijo.hilo.refrescar();
+  fijo.hilo.refrescar(); fijo.hiloFacil.refrescar();
 }
-alIr(() => {});
+alIr(clave => { if (clave.startsWith('capitulo:') && fijo) fijo.larga.open = true; });
 iniciar(pintar);

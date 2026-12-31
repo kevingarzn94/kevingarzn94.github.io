@@ -9,6 +9,7 @@ export function partes(d) {
   for (const q of d.preguntas?.lista || []) pon(`pregunta:${q.id}`, 'index', q, q.titulo);
   for (const e of d.storyboard?.escenas || []) { pon(`escena:${e.id}`, 'storyboard', e, `Escena ${e.num}: ${e.titulo} ${e.enfasis}`); pon(`conecta:${e.id}`, 'storyboard', e.conecta); (e.planos || []).forEach((p, i) => pon(`plano:${p.id}`, 'storyboard', p, `${e.num}.${i + 1} ${p.titulo}`)); }
   for (const p of d.storyboard?.piezas || []) pon(`pieza:${p.id}`, 'ilustracion', p);
+  for (const c of d.storyboard?.colores || []) pon(`tinte:${c.id}`, 'ilustracion', c, 'Un color de la paleta');
   for (const p of d.referentes?.piezas || []) pon(`ref:${p.id}`, 'referentes', p, p.titulo || 'Un referente');
   pon('concepto-idea', 'concepto', d.concepto?.idea, 'La idea'); for (const c of d.concepto?.capitulos || []) pon(`capitulo:${c.id}`, 'concepto', c);
   const P = d.produccion || {};
@@ -17,7 +18,7 @@ export function partes(d) {
   for (const v of P.vestuario || []) pon(`ropa:${v.id}`, 'produccion', v, `Vestuario: ${(d.storyboard?.escenas || []).find(e => e.id === v.escena)?.titulo || ''}`);
   return s;
 }
-export const paginaDe = clave => { const k = String(clave).split(':')[0]; return { plano: 'storyboard', escena: 'storyboard', conecta: 'storyboard', storyboard: 'storyboard', pieza: 'ilustracion', ref: 'referentes', capitulo: 'concepto', concepto: 'concepto', 'concepto-idea': 'concepto', color: 'color', pregunta: 'index', bloque: 'produccion', jornada: 'produccion', loc: 'produccion', hito: 'produccion', vestuario: 'produccion', ropa: 'produccion', referentes: 'referentes' }[k] || 'brief'; };
+export const paginaDe = clave => { const k = String(clave).split(':')[0]; return { plano: 'storyboard', escena: 'storyboard', conecta: 'storyboard', storyboard: 'storyboard', pieza: 'ilustracion', tinte: 'ilustracion', ref: 'referentes', capitulo: 'concepto', concepto: 'concepto', 'concepto-idea': 'concepto', 'concepto-facil': 'concepto', color: 'color', pregunta: 'index', bloque: 'produccion', jornada: 'produccion', loc: 'produccion', hito: 'produccion', vestuario: 'produccion', ropa: 'produccion', referentes: 'referentes' }[k] || 'brief'; };
 export function novedades(d) {
   const s = [], todo = partes(d), nombre = new Map(todo.map(p => [p.clave, p.nombre]));
   for (const p of todo) {

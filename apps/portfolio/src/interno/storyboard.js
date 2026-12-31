@@ -53,7 +53,7 @@ function vistaPlano(p) {
   const dato = (n, v) => v ? el('div', {}, el('dt', { text: n }), el('dd', { text: v })) : null;
   return [el('p', { class: 'plano-n' }, el('b', { text: numero(p.id) }), `${p.seg} s`, p.prio ? el('span', { class: 'sello', text: '✱ Imprescindible' }) : null, p.teaser ? el('span', { class: 'sello', text: 'Teaser' }) : null, p.grabado ? el('span', { class: 'sello', text: '● Grabado' }) : null, p.mp ? el('span', { class: 'sello lleno', text: `Ilustra ${S.ilustra || 'la pareja'}` }) : null),
     el('h3', { text: p.titulo }), el('p', { class: 'plano-a', text: p.accion }), p.sonido ? el('p', { class: 'plano-s', text: `♪ ${p.sonido}` }) : null,
-    el('details', { class: 'plano-g', open: memoria.get('rodaje') ? memoria.get('rodaje') === '1' : innerWidth > 1000, ontoggle: e => memoria.set('rodaje', e.currentTarget.open ? '1' : '0') }, el('summary', { text: 'Cómo se graba' }), el('dl', {}, dato('Cámara', p.camara), dato('Luz', p.luz), dato('Cómo lograrlo', p.truco)))];
+    el('details', { class: 'plano-g', open: memoria.get('rodaje') === '1', ontoggle: e => memoria.set('rodaje', e.currentTarget.open ? '1' : '0') }, el('summary', { text: 'Cómo se graba' }), el('dl', {}, dato('Cámara', p.camara), dato('Luz', p.luz), dato('Cómo lograrlo', p.truco)))];
 }
 const fichaPlano = p => ficha(`plano:${p.id}`, { obtener: () => planoEn(p.id)?.p, vista: vistaPlano, campos: CAMPOS, hilo: `plano:${p.id}`, estado: true, clase: 'plano', firma: numero(p.id),
   mover: paso => { const { e, i } = planoEn(p.id); const j = i + paso; if (j < 0 || j >= e.planos.length) return; const [x] = e.planos.splice(i, 1); e.planos.splice(j, 0, x); guardar('Plano movido'); },
