@@ -103,13 +103,20 @@ async function buildInterno() {
   const fuentesJs = Object.fromEntries(await Promise.all(scripts.map(async s => [s, await read(`apps/portfolio/src/interno/${s}`)])));
   const dependencias = (s, vistos = new Set()) => { for (const [, x] of fuentesJs[s].matchAll(/['"]\.\/([\w-]+\.js)['"]/g)) if (versions[x] && !vistos.has(x)) { vistos.add(x); dependencias(x, vistos); } return vistos; };
   const file = item => `${item.slug}.html`;
-  const head = (item, script) => `<meta charset="utf-8">
+  // Miniatura al compartir el link: la única parte pública del espacio (ver «vista» en interno.json).
+  const compartir = ({ ruta, vista }) => {
+    if (!vista) return '';
+    if (!nube.url || !/^[a-f0-9]{24}$/.test(vista.imagen)) throw new Error(`Interno: miniatura no válida en ${ruta}`);
+    return [['og:type', 'website'], ['og:locale', 'es_CO'], ['og:site_name', 'paula & kevin'], ['og:title', vista.titulo], ['og:description', vista.texto], ['og:url', `https://kevingarzon.com/${ruta}/`],
+      ['og:image', `${nube.url}/storage/v1/object/public/vistas/${vista.imagen}`], ['og:image:type', 'image/jpeg'], ['og:image:width', '1200'], ['og:image:height', '630']].map(([k, v]) => `<meta property="${k}" content="${escape(v)}">`).join('\n') + '\n<meta name="twitter:card" content="summary_large_image">\n';
+  };
+  const head = (item, script, proyecto) => `<meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
 <meta name="theme-color" content="${deOrigen(item.slug) ? '#0d0d0d' : '#fff8ec'}">
 <title>${item.slug === 'index' ? 'Espacio de proyecto' : `${escape(item.corto)} · Espacio de proyecto`} · paula &amp; kevin</title>
-${nube.url ? `<meta name="interno-nube" content="${escape(nube.url)}">
+${compartir(proyecto)}${nube.url ? `<meta name="interno-nube" content="${escape(nube.url)}">
 <meta name="interno-llave" content="${escape(nube.llave)}">
 ` : ''}<link rel="stylesheet" href="${deOrigen(item.slug) ? 'origen' : 'interno'}.css?v=${versions[deOrigen(item.slug) ? 'origen.css' : 'interno.css']}">
 <script>addEventListener('pagereveal',function(e){if(e.viewTransition&&document.documentElement.classList.contains('gota')){e.viewTransition.ready.catch(function(){});e.viewTransition.skipTransition()}});try{var g=JSON.parse(sessionStorage.getItem('interno.gota'));if(g&&Date.now()-g.cuando<15000){var h=document.documentElement;h.classList.add('gota');if(g.a!=='pincel')h.classList.add('gota-tinta');setTimeout(function(){h.classList.remove('gota','gota-tinta')},3500)}}catch(e){}</script>
@@ -193,14 +200,15 @@ ${[...dependencias(script)].map(x => `<link rel="modulepreload" href="${x}?v=${v
   const templates = {};
   for (const name of ['inicio', 'brief', 'color', 'referentes', 'concepto', 'storyboard', 'produccion', 'ilustracion', 'seccion']) templates[name] = await read(`apps/portfolio/src/interno/${name}.html`);
   const scriptFor = { inicio: 'inicio.js', brief: 'brief.js', color: 'color.js', referentes: 'referentes.js', concepto: 'concepto.js', storyboard: 'storyboard.js', produccion: 'produccion.js', ilustracion: 'ilustracion.js', seccion: 'seccion.js' };
-  for (const { ruta, alias = [] } of proyectos) {
+  for (const proyecto of proyectos) {
+    const { ruta, alias = [] } = proyecto;
     if (!/^[A-Za-z0-9-]+$/.test(ruta)) throw new Error(`Interno: ruta no válida ${ruta}`);
     const out = path.join(root, 'dist', ruta);
     await mkdir(out, { recursive: true });
     for (const [nombre, css] of Object.entries(estilos)) await atomicWrite(path.join(out, nombre), css);
     for (const script of scripts) await atomicWrite(path.join(out, script), withVersions(await read(`apps/portfolio/src/interno/${script}`)));
     for (const s of tabs) {
-      const values = { HEAD: head(s, scriptFor[s.plantilla]), TOP: '', CAPSULA: capsule(s), ACCESO: acceso, CARGA: carga(s), CIERRE: close(s), AST: asterisk, TEMA: deOrigen(s.slug) ? 'origen' : 'pincel',
+      const values = { HEAD: head(s, scriptFor[s.plantilla], proyecto), TOP: '', CAPSULA: capsule(s), ACCESO: acceso, CARGA: carga(s), CIERRE: close(s), AST: asterisk, TEMA: deOrigen(s.slug) ? 'origen' : 'pincel',
         SLUG: s.slug, NUM: s.num, MAPA: `<ol class="ruta">${mapa}</ol>`, PAGE_HEAD: s.slug === 'index' ? '' : pageHead(s), FLECHA: arrowRight,
         INCLUYE: (s.incluye || []).map(text => `<li>${escape(text)}</li>`).join(''),
         NECESITAMOS: (s.necesitamos || []).map(text => `<li>${escape(text)}</li>`).join('') };
@@ -220,7 +228,7 @@ ${[...dependencias(script)].map(x => `<link rel="modulepreload" href="${x}?v=${v
 <meta name="robots" content="noindex, nofollow, noarchive">
 <meta name="referrer" content="no-referrer">
 <title>Redirigiendo…</title>
-<script>location.replace('/${ruta}/${s.slug === 'index' ? '' : file(s)}' + location.hash);</script>
+${compartir(proyecto)}<script>location.replace('/${ruta}/${s.slug === 'index' ? '' : file(s)}' + location.hash);</script>
 </head>
 <body><p><a href="/${ruta}/${s.slug === 'index' ? '' : file(s)}">Continuar</a></p></body>
 </html>

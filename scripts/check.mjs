@@ -85,7 +85,7 @@ assert(tabs.length >= 1 && tabs[0].slug === 'index', 'interno.json: Inicio es la
 assert(!(await readdir(dist)).includes('interno'), 'dist: sin la ruta genérica antigua /interno/');
 const rutas = proyectos.flatMap(p => [p.ruta, ...(p.alias || [])]);
 let internas = 0;
-for (const { ruta, alias = [] } of proyectos) {
+for (const { ruta, alias = [], vista } of proyectos) {
   const dir = path.join(dist, ruta);
   const files = await readdir(dir);
   assert(files.every(file => /\.(?:html|css|js)$/.test(file)), `dist/${ruta}: solo HTML, CSS y JS (${files.join(', ')})`);
@@ -97,7 +97,10 @@ for (const { ruta, alias = [] } of proyectos) {
     const rel = `${ruta}/${file}`;
     assert(head.includes('<meta name="robots" content="noindex, nofollow, noarchive">'), `${rel}: noindex`);
     assert(head.includes('<meta name="referrer" content="no-referrer">'), `${rel}: no-referrer`);
-    assert(!/rel="canonical"|property="og:|hreflang|twitter:|application\/ld\+json/.test(head), `${rel}: sin canonical, og:, hreflang ni datos estructurados`);
+    assert(!/rel="canonical"|hreflang|application\/ld\+json/.test(head), `${rel}: sin canonical, hreflang ni datos estructurados`);
+    // La miniatura al compartir es opcional, pública y vive fuera del repositorio.
+    if (vista) assert.match(head, /<meta property="og:image" content="https:\/\/[a-z0-9]+\.supabase\.co\/storage\/v1\/object\/public\/vistas\/[a-f0-9]{24}">/, `${rel}: miniatura del bucket público`);
+    else assert(!/property="og:|twitter:/.test(head), `${rel}: sin og:`);
     assert(!html.includes('lang-switch') && !html.includes('lang-toggle') && !html.includes('style.css'), `${rel}: sin selector de idioma ni estilos del portafolio`);
     assert(!/{{|%%/.test(html), `${rel}: plantilla pendiente`);
     assert(!/<img\b|data:image|<video\b|<picture\b/i.test(html), `${rel}: sin imágenes`);

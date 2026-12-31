@@ -10,7 +10,13 @@
       "ruta": "MariaChecho",
       "alias": [
         "mariachecho"
-      ]
+      ],
+      "vista": {
+        "nota": "Lo que se ve al compartir el link. Es público: sin nombres ni datos aquí. La imagen vive en el bucket público «vistas» (scripts/interno-miniatura.mjs).",
+        "imagen": "7d575ceb27a206f2bc1ee643",
+        "titulo": "Dos almas, un mismo camino.",
+        "texto": "Un espacio para imaginar, planear y pintar su día. Con cariño, paula & kevin."
+      }
     }
   ],
   "secciones": [
