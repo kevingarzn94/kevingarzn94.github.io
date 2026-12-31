@@ -47,6 +47,7 @@ body.interno{margin:0;background:var(--ink);color:#fff;font:400 16px/1.55 var(--
 .ast-mini{color:var(--coral);display:inline-flex;vertical-align:-.1em}
 .ast-mini .ic-ast{width:.95em;height:.95em}
 .interno h1{font:700 clamp(48px,7.4vw,124px)/.92 var(--sans);letter-spacing:-.055em;text-wrap:balance}
+.faltan{min-height:1.4em;font:italic 400 clamp(18px,1.6vw,24px)/1.4 var(--serif);opacity:.9;text-wrap:balance}.faltan b{font-weight:400;color:var(--coral);font-variant-numeric:tabular-nums}
 .fan{position:relative;min-height:clamp(230px,24vw,360px);perspective:1400px}
 .frame{--w:clamp(130px,15vw,250px);--in:0;--sp:0;position:absolute;left:50%;top:50%;width:var(--w);aspect-ratio:4/5;margin:0;background:var(--paper);padding:9px 9px 34px;box-shadow:0 30px 60px -20px #000c,0 0 0 1px #ffffff14;
  transform:translate(-50%,-50%) translateX(calc(var(--i)*64%*var(--sp) + var(--mx,0)*var(--i)*10px)) translateY(calc(var(--a)*14px*var(--sp) + (1 - var(--in))*75vh)) rotate(calc(var(--i)*5deg*var(--sp) + (1 - var(--in))*var(--i)*-16deg));

@@ -51,6 +51,24 @@ const itemLista = item => el('li', { class: item.hecho ? 'is-done' : 'is-open' }
 let primeraVez = true;
 const horaDe = d => { const v = (d.preguntas?.lista || []).find(q => q.tipo === 'hora' && q.dato === 'ceremonia')?.resp?.valor, m = /^(\d\d):(\d\d)$/.exec(v || ''); return m ? `${Number(m[1]) % 12 || 12}:${m[2]} ${Number(m[1]) < 12 ? 'a. m.' : 'p. m.'}` : null; };
 alIr(clave => { if (clave.startsWith('pregunta:')) abrir('responder', clave.slice(9)); });
+// Una línea discreta bajo los nombres: días, horas y minutos en vivo, siempre en hora de Colombia. Cuenta hasta la hora
+// de la ceremonia si ya la respondieron; si no, hasta que empiece ese día.
+let meta = null, reloj = 0;
+function pintarFaltan() {
+  const linea = $('[data-faltan]'); clearTimeout(reloj);
+  if (!meta) { linea.replaceChildren(); return; }
+  const min = Math.ceil((meta.hora - Date.now()) / 60000), dia = Math.floor((Date.now() - meta.dia) / 864e5);
+  if (min > 0) {
+    const partes = [[Math.floor(min / 1440), 'día'], [Math.floor(min / 60) % 24, 'hora'], [min % 60, 'minuto']], desde = partes.findIndex(([n]) => n), ver = partes.slice(desde);
+    linea.replaceChildren(ver[0][0] === 1 ? 'Falta ' : 'Faltan ', ...ver.flatMap(([n, t], k) => [k ? (k === ver.length - 1 ? ' y ' : ', ') : '', el('b', { text: String(n) }), ` ${t}${n === 1 ? '' : 's'}`]));
+  } else linea.textContent = dia < 1 ? 'Hoy es el gran día' : `Casados hace ${dia} ${dia === 1 ? 'día' : 'días'}`;
+  reloj = setTimeout(pintarFaltan, 60000 - (Date.now() % 60000) + 50);
+}
+function ponerMeta(d) {
+  const f = d.proyecto?.boda?.fecha, h = (d.preguntas?.lista || []).find(q => q.tipo === 'hora' && q.dato === 'ceremonia')?.resp?.valor;
+  meta = /^\d{4}-\d\d-\d\d$/.test(f || '') ? { dia: Date.parse(`${f}T00:00:00-05:00`), hora: Date.parse(`${f}T${/^([01]\d|2[0-3]):[0-5]\d$/.test(h || '') ? h : '00:00'}:00-05:00`) } : null;
+  pintarFaltan();
+}
 function pintarPortada(doc) {
   const p = doc.proyecto || {};
   if (p.lema) $('[data-campo="lema"]').textContent = p.lema;
@@ -61,6 +79,7 @@ function pintarPortada(doc) {
     h1.querySelectorAll('.w').forEach((w, i) => w.style.setProperty('--d', String(i * 2 + 2)));
   }
   const boda = p.boda || {};
+  ponerMeta(doc);
   const hechos = {
     fecha: boda.fecha ? [fechaLarga(boda.fecha), boda.estado && boda.estado !== 'Confirmada' ? el('small', { text: boda.estado.toLowerCase() }) : null] : null,
     lugar: boda.lugar ? [boda.lugar] : null,
@@ -116,6 +135,7 @@ function pintarDebajo(doc) {
     el('div', { class: 'group' }, el('h3', { text: grupo.grupo }), el('ul', { class: 'checklist' }, ...(grupo.items || []).map(itemLista)))));
 }
 
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pintarFaltan(); });
 await iniciar(doc => {
   if (doc) { pintarPortada(doc); pintarDebajo(doc); }
   else pintarAbanico();
